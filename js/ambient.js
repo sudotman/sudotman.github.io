@@ -24,7 +24,8 @@
  * page's ink; green hills through the middle; and at the end the sea off Mumbai, blue. At
  * the end the sun comes up out of the water
  * under the footer's links as the chord turns major; left there, it climbs and throws its
- * rays. After dark, or in the dark theme, every word left at the door is a star over it,
+ * rays. In the dark theme it is the moon instead, in tonight's phase, and it rings itself
+ * with a halo. After dark, or in the dark theme, every word left at the door is a star over it,
  * and a note left there crosses as a paper boat. Touching anything sends a ripple out from
  * where it was touched: along the land to either side, and up and down the stripe.
  *
@@ -365,6 +366,31 @@
   // ones, under the footer's links, and the near hills dip to let it.
   // Left there a moment longer it climbs clear of them, and then throws rays.
   const SUN = { radius: 17, glow: 2.3, clear: 7, climb: 2.9, rays: 12, reach: 4.4 };
+  // In the dark theme the moon comes up in its place, in the page's strong ink, showing
+  // tonight's phase with the rest of its face faint in earthshine. It throws no rays: once
+  // it is up a halo rings it instead, `halo` radii out, and the stars stay out round it.
+  // Its phase is counted in synodic months from a known new moon.
+  const MOON = {
+    glow: 0.05, earthshine: 0.17, halo: 2.6, synodic: 29.530588853, newMoon: Date.UTC(2000, 0, 6, 18, 14),
+    // Its seas, where they are on the near side (across, down, size, as parts of its radius),
+    // drawn half-lit so a full moon still reads as the moon: Imbrium, Serenitatis,
+    // Tranquillitatis, Crisium, Procellarum, Nubium, Fecunditatis.
+    seas: [[-0.3, -0.38, 0.27], [0.16, -0.36, 0.18], [0.3, -0.04, 0.22], [0.66, -0.28, 0.13], [-0.56, 0.06, 0.3], [-0.14, 0.42, 0.17], [0.5, 0.24, 0.14]],
+    sea: 0.6
+  };
+  const moonPhase = () => {
+    const months = (Date.now() - MOON.newMoon) / 86400000 / MOON.synodic;
+    return months - Math.floor(months);
+  };
+  // Whether a point on the moon's face (-1..1 across and down) is lit at `phase`, 0 new to
+  // 0.5 full and on to 1. The terminator is an ellipse; waxing, the right side is lit, as it
+  // is seen from the north.
+  const moonlit = (dx, dy, phase) => {
+    const terminator = Math.cos(phase * Math.PI * 2) * Math.sqrt(Math.max(0, 1 - dy * dy));
+    return phase < 0.5 ? dx > terminator : -dx > terminator;
+  };
+  // The dark theme's own stars, per column of the sky.
+  const STARS = { field: 0.55 };
   const SKY = 150;            // screen pixels of empty canvas above the hills, for the sun to climb into
   // A note left at the door crosses as a paper boat. Its shape, and how long the crossing takes.
   const BOAT = {
@@ -380,6 +406,90 @@
     ]
   };
   let boats = [];
+  // In the dark theme, at the end, Mumbai stands faint on the far side of the water,
+  // behind the moon (the sun has the light theme to itself): the Bandra-Worli Sea Link on
+  // the left, its two pylons fanning their cables down to the deck, and past it the city,
+  // low at the shore and climbing to two clusters of towers. A few windows are lit, and
+  // the tallest towers' beacons blink. It is built once for a width, as a mask of what is
+  // where on the horizon, and comes out with the moon. `height` is a part of the land's
+  // band, `lift` how far above the water's mean it stands; the rest are how dense each
+  // kind of thing is drawn.
+  const SKYLINE = { height: 0.26, lift: 3, below: 7, fill: 0.13, edge: 0.48, cable: 0.24, windows: 0.1 };
+  const CITY = { cable: 1, fill: 2, edge: 3, beacon: 4 };
+  let city = null;
+
+  function buildCity(width, tall) {
+    const rows = tall + SKYLINE.below;
+    const mask = new Uint8Array(width * rows);
+    // `up` is rows above the horizon; a thing never overwrites one drawn more strongly.
+    const put = (x, up, kind) => {
+      const row = tall - up;
+      if (x < 0 || x >= width || row < 0 || row >= rows) return;
+      const at = row * width + x;
+      if (kind > mask[at]) mask[at] = kind;
+    };
+    const line = (x0, y0, x1, y1, kind) => {
+      const steps = Math.max(1, Math.abs(x1 - x0), Math.abs(y1 - y0));
+      for (let k = 0; k <= steps; k++) put(Math.round(x0 + (x1 - x0) * k / steps), Math.round(y0 + (y1 - y0) * k / steps), kind);
+    };
+    // The sea link, where there is room for it.
+    const link = width >= 300 ? [Math.round(width * 0.08), Math.round(width * 0.29)] : null;
+    if (link) {
+      const [a, b] = link;
+      const deck = 3;
+      for (let x = a; x <= b; x++) {
+        put(x, deck, CITY.edge);
+        if ((x - a) % 6 === 0) for (let up = -SKYLINE.below; up < deck; up++) put(x, up, CITY.fill);
+      }
+      [[0.36, 0.82], [0.74, 0.58]].forEach(([along, high]) => {
+        const at = Math.round(a + (b - a) * along);
+        const top = Math.round(tall * high);
+        for (let up = deck; up <= top; up++) put(at, up, CITY.edge);
+        const cables = 6;
+        const span = (b - a) * 0.17;
+        for (let k = 1; k <= cables; k++) {
+          const anchor = top - 1 - Math.round((k - 1) * 0.5);
+          line(at, anchor, at - Math.round(span * k / cables), deck + 1, CITY.cable);
+          line(at, anchor, at + Math.round(span * k / cables), deck + 1, CITY.cable);
+        }
+      });
+    }
+    // The buildings, left to right, skipping the water the link crosses.
+    const buildings = [];
+    for (let x = 0, n = 0; x < width; n++) {
+      if (link && x >= link[0] - 1 && x <= link[1] + 1) {
+        x = link[1] + 2;
+        continue;
+      }
+      const wide = 2 + Math.floor(scatter(n, 21) * 5);
+      const f = (x + wide / 2) / width;
+      const towers = Math.max(Math.exp(-(((f - 0.56) / 0.07) ** 2)), 0.85 * Math.exp(-(((f - 0.8) / 0.06) ** 2)), 0.4 * Math.exp(-(((f - 0.68) / 0.12) ** 2)));
+      const high = Math.max(2, Math.round(tall * (0.14 + 0.86 * towers) * (0.45 + 0.55 * scatter(n, 22))));
+      buildings.push({ x, wide, high, n });
+      x += wide + (scatter(n, 24) < 0.3 ? 1 + Math.floor(scatter(n, 25) * 2) : 0);
+    }
+    buildings.forEach(({ x, wide, high, n }, index) => {
+      // Its roof is drawn, and a side only where it stands above the one next to it.
+      const before = buildings[index - 1];
+      const after = buildings[index + 1];
+      const left = before && before.x + before.wide === x ? before.high : 0;
+      const right = after && after.x === x + wide ? after.high : 0;
+      for (let dx = 0; dx < wide; dx++) {
+        for (let up = -SKYLINE.below; up < high; up++) {
+          const side = (dx === 0 && up >= left) || (dx === wide - 1 && up >= right);
+          put(x + dx, up, up === high - 1 || side ? CITY.edge : CITY.fill);
+        }
+      }
+      // The tallest carry a mast with a beacon on it.
+      if (high > tall * 0.62 && scatter(n, 23) < 0.6) {
+        const mast = 2 + Math.floor(scatter(n, 26) * 3);
+        const at = x + Math.floor(wide / 2);
+        for (let up = high; up < high + mast; up++) put(at, up, CITY.edge);
+        put(at, high + mast, CITY.beacon);
+      }
+    });
+    return { width, tall, rows, mask };
+  }
   // How many words have been left at the door, as js/door.js last said. Each is a star.
   let wordsLeft = 0;
   // A fixed, scattered number between 0 and 1 for the nth thing, so a star keeps its place.
@@ -533,6 +643,11 @@
       const styles = getComputedStyle(root);
       const green = colour(context, styles.getPropertyValue("--green").trim(), "#00d16f");
       const blue = colour(context, styles.getPropertyValue("--link").trim(), "#0000e7");
+      // The dark theme gets the moon, in its strongest ink, and how full it is tonight.
+      const moon = root.dataset.theme === "dark";
+      const silver = moon ? colour(context, styles.getPropertyValue("--strong").trim(), "#eee8d5") : yellow;
+      const phase = moon ? moonPhase() : 0.5;
+      const full = (1 - Math.cos(phase * Math.PI * 2)) / 2;
 
       // Where the sun comes up: under the middle of the footer's links.
       const box = canvas.getBoundingClientRect();
@@ -594,7 +709,7 @@
           // Its rays stop short of the links too, and lengthen as they come out.
           const from = radius * 1.5;
           const most = Math.min(radius * SUN.reach, y - (line.bottom + 3 - box.top) / CELL);
-          sun = { x, y, radius, from, to: from + Math.max(0, most - from) * (1 - (1 - rays) ** 2), most };
+          sun = { x, y, radius, from, to: from + Math.max(0, most - from) * (1 - (1 - rays) ** 2), most, halo: Math.min(radius * MOON.halo, most) };
           for (let index = 1; index < RIDGES.length; index++) {
             const sill = up + radius * (0.3 + 0.55 * (index - 1));
             const crest = crests[index];
@@ -606,6 +721,14 @@
         }
       }
 
+      // The city on the far shore, standing a little above the level the far water keeps on
+      // average so the waves do not drown it, and coming out with the moon.
+      const tall = Math.round(band * SKYLINE.height);
+      if (!city || city.width !== width || city.tall !== tall) city = buildCity(width, tall);
+      const horizon = Math.round(sky + band * (1 - RIDGES[0].rise * 0.36)) - SKYLINE.lift;
+      const cityTop = horizon - city.tall;
+      const seen = moon ? toSea * (1 - (1 - risen) ** 2) : 0;
+
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
           const weave = BAYER[(y & 7) * 8 + (x & 7)] + 0.5;
@@ -615,15 +738,31 @@
           // The nearest range that reaches this high is the one seen; the sun is between
           // the far one and the rest.
           let tone = 0;
-          let lit = false;
+          let lit = null;
           let paint = ink;
+          let covered = false;
           for (let index = RIDGES.length - 1; index >= 0; index--) {
             if (index === 0 && sun) {
               const far = Math.hypot(x - sun.x, y - sun.y);
               const away = far / sun.radius;
-              let glow = away < 1 ? 0.94 : away < SUN.glow ? 0.3 * (1 - (away - 1) / (SUN.glow - 1)) ** 2 : 0;
+              const fade = away < SUN.glow ? (1 - (away - 1) / (SUN.glow - 1)) ** 2 : 0;
+              let glow;
+              if (moon) {
+                // The lit part solid but for its seas, the dark part faint, a little haze round it.
+                const dx = (x - sun.x) / sun.radius;
+                const dy = (y - sun.y) / sun.radius;
+                glow = away >= 1 ? MOON.glow * fade
+                  : !moonlit(dx, dy, phase) ? MOON.earthshine
+                  : MOON.seas.some(([sx, sy, size]) => (dx - sx) ** 2 + (dy - sy) ** 2 < size * size) ? MOON.sea : 1;
+                // The halo: a thin ring, brighter in places, that the rays' time brings in.
+                if (rays && Math.abs(far - sun.halo) < 0.9) {
+                  glow = Math.max(glow, rays * (0.28 + 0.14 * Math.sin(Math.atan2(y - sun.y, x - sun.x) * 3 + t * 0.4)));
+                }
+              } else {
+                glow = away < 1 ? 0.94 : 0.3 * fade;
+              }
               // The rays: spokes turning slowly, with brightness running outward along them.
-              if (far > sun.from && far < sun.to) {
+              if (!moon && far > sun.from && far < sun.to) {
                 const spoke = Math.cos(Math.atan2(y - sun.y, x - sun.x) * SUN.rays + t * 0.3);
                 if (spoke > 0.45) {
                   const run = 0.5 + 0.5 * Math.sin(far * 0.6 - t * 5);
@@ -631,12 +770,13 @@
                 }
               }
               if (glow * 64 > weave) {
-                lit = true;
+                lit = silver;
                 break;
               }
             }
             const top = crests[index][x];
             if (y < top) continue;
+            covered = true;
             tone = RIDGES[index].tone * (1 - 0.6 * ((y - top) / Math.max(1, height - top)));
             // Its colour is woven the way its tone is: part-way between two countries, some
             // dots are one's and some the other's.
@@ -656,53 +796,102 @@
                 tone = 0;
               }
             }
-            // On water the sun lays a broken path of light towards the shore.
+            // On water the sun lays a broken path of light towards the shore. The moon's is
+            // narrower, and as bright as it is full.
             if (sun && index > 0 && toSea > 0.3 && y > sun.y) {
-              const spread = sun.radius * (0.55 + 0.012 * (y - sun.y)) * (1 + 0.35 * Math.sin(y * 1.9 + t * 3.1));
-              const glint = 0.5 * toSea * risen * (1 - Math.abs(x - sun.x) / spread) * (0.55 + 0.45 * Math.sin(y * 2.7 - t * 4.3 + x * 0.4));
-              if (Math.abs(x - sun.x) < spread && glint * 64 > weave) lit = true;
+              const spread = sun.radius * ((moon ? 0.4 : 0.55) + 0.012 * (y - sun.y)) * (1 + 0.35 * Math.sin(y * 1.9 + t * 3.1));
+              const strength = moon ? 0.2 + 0.25 * full : 0.5;
+              const glint = strength * toSea * risen * (1 - Math.abs(x - sun.x) / spread) * (0.55 + 0.45 * Math.sin(y * 2.7 - t * 4.3 + x * 0.4));
+              if (Math.abs(x - sun.x) < spread && glint * 64 > weave) lit = silver;
             }
             break;
           }
-          const shown = lit ? yellow : paint;
+          // Behind everything else, the city.
+          let faint = 0;
+          if (!lit && !covered && seen > 0 && y >= cityTop && y < cityTop + city.rows) {
+            const kind = city.mask[(y - cityTop) * width + x];
+            if (kind === CITY.beacon && Math.sin(t * 2.2 + x * 0.7) > 0.2) lit = yellow;
+            else if (kind === CITY.fill && y < horizon && (x & 1) && (y - cityTop) % 3 === 1
+              && scatter(x * 131 + y, 27) < SKYLINE.windows * seen
+              && Math.sin(t * 0.05 + scatter(x * 131 + y, 28) * 60) > -0.9) lit = yellow;
+            else if (kind) {
+              const density = kind === CITY.cable ? SKYLINE.cable : kind === CITY.fill ? SKYLINE.fill : SKYLINE.edge;
+              if (density * seen * 64 > weave) faint = kind === CITY.fill ? 100 : 150;
+            }
+          }
+          const shown = lit || paint;
           data[at] = shown[0];
           data[at + 1] = shown[1];
           data[at + 2] = shown[2];
-          // The land is half there, a drawn line or the sun all there.
-          data[at + 3] = lit || tone >= 1 ? 255 : tone * 64 > weave ? 140 : 0;
+          // The land is half there, a drawn line or the sun all there, the city fainter.
+          data[at + 3] = lit || tone >= 1 ? 255 : tone * 64 > weave ? 140 : faint;
         }
       }
 
-      // Anything drawn over the land goes into whatever the land left empty.
-      const dot = (x, y, colour) => {
-        if (x < 0 || y < 0 || x >= width || y >= height) return;
+      // Anything drawn over the land goes into whatever the land left empty. A star can be
+      // partly there, and lets the paper through the rest.
+      const dot = (x, y, colour, alpha = 255) => {
+        if (x < 0 || y < 0 || x >= width || y >= height || alpha < 8) return;
         const at = (y * width + x) * 4;
         if (data[at + 3]) return;
         data[at] = colour[0];
         data[at + 1] = colour[1];
         data[at + 2] = colour[2];
-        data[at + 3] = 255;
+        data[at + 3] = alpha;
       };
+      // A star at its brightest catches: four arms, fading outward, as light does in an eye.
+      const glint = (x, y, colour, alpha, arm) => {
+        dot(x, y, colour, alpha);
+        for (let k = 1; k <= arm; k++) {
+          const fall = alpha * (1 - k / (arm + 1)) ** 1.4;
+          dot(x - k, y, colour, fall);
+          dot(x + k, y, colour, fall);
+          dot(x, y - k, colour, fall * 0.85);
+          dot(x, y + k, colour, fall * 0.85);
+        }
+      };
+      // How bright a star is now: it shimmers quickly, and every so often flares. `flare`
+      // is 0 most of the time and climbs to 1 at the top of one.
+      const shimmer = (index, salt, t) => 0.62 + 0.38 * Math.sin(t * (1.3 + scatter(index, salt) * 2.6) + scatter(index, salt + 1) * 40);
+      const flareOf = (index, salt, t, often) => Math.max(0, (Math.sin(t * (0.25 + scatter(index, salt) * 0.5) + scatter(index, salt + 1) * 60) - (1 - often)) / often);
 
-      // The stars: one for every word left at the door, each always in its own place, out
-      // after dark or in the dark theme, and gone as the sun gets up. They twinkle by
-      // going out for a moment, one at a time.
-      const dark = (isNight() ? 1 : 0) * (1 - high);
+      // In the dark theme the moon brings a sky of its own: none anywhere else on the page,
+      // and at the end they come out one by one as it rises and climbs, and go in again as
+      // it sets. Most are faint; a few are bright enough to flare; one in ten is blue-white
+      // and one in sixteen gold, as real ones are. Each keeps its place.
+      const out = moon ? 0.35 * risen + 0.65 * high : 0;
+      if (out > 0.004) {
+        const count = Math.round(width * STARS.field);
+        const cyan = colour(context, styles.getPropertyValue("--focus").trim(), "#2aa198");
+        for (let index = 0; index < count; index++) {
+          if (scatter(index, 13) > out) continue;
+          const x = Math.floor(scatter(index, 11) * width);
+          const y = 1 + Math.floor(scatter(index, 12) ** 1.5 * (sky + band * 0.3));
+          const magnitude = scatter(index, 14) ** 3;
+          const hue = scatter(index, 15);
+          const paint = hue < 0.1 ? cyan : hue < 0.16 ? yellow : magnitude > 0.6 ? silver : ink;
+          const alpha = 255 * (0.22 + 0.78 * magnitude) * shimmer(index, 16, t);
+          const flare = magnitude > 0.45 ? flareOf(index, 18, t, 0.05) : 0;
+          glint(x, y, paint, Math.min(255, alpha + 255 * flare), Math.round(flare * (1 + 3 * magnitude)));
+        }
+      }
+
+      // And one star for every word left at the door, each always in its own place, out
+      // after dark or in the dark theme, and gone as the sun gets up (the moon leaves them
+      // out). Under the moon they are the brightest in the sky, so they can be told from the
+      // rest, and flare more often; elsewhere they only shimmer. The newest few are bigger
+      // still, so a word just left can be found.
+      const dark = (isNight() ? 1 : 0) * (moon ? 1 : 1 - high);
       if (dark > 0 && wordsLeft > 0) {
         const count = Math.min(wordsLeft, 500);
+        const bright = moon ? silver : ink;
         for (let index = 0; index < count; index++) {
           if (scatter(index, 3) > dark) continue;
-          if (Math.sin(t * (0.4 + scatter(index, 4) * 1.3) + scatter(index, 5) * 40) > 0.93) continue;
           const x = Math.floor(scatter(index, 1) * width);
           const y = 1 + Math.floor(scatter(index, 2) ** 1.4 * (sky + band * 0.35));
-          dot(x, y, ink);
-          // The newest few are a little bigger, so a word just left can be found.
-          if (index >= wordsLeft - 3 || index % 9 === 0) {
-            dot(x - 1, y, ink);
-            dot(x + 1, y, ink);
-            dot(x, y - 1, ink);
-            dot(x, y + 1, ink);
-          }
+          const newest = index >= wordsLeft - 3 || index % 9 === 0;
+          const flare = flareOf(index, 4, t, 0.12) * out;
+          glint(x, y, bright, Math.min(255, 255 * (0.75 + 0.25 * shimmer(index, 6, t)) + 255 * flare), (newest ? 1 : 0) + Math.round(flare * 3));
         }
       }
 

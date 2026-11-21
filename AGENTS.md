@@ -57,7 +57,7 @@ order their links join the entry nav.
   pad made of oscillators, not a recording: each part of the page holds one of the reel's
   chords, scrolling picks out its notes and touching a link or button strums them. It gives
   the page's events sounds of their own (`CUES`: a record opening and closing, the language
-  changing, stars, marks, the door) and while on, makes the stripe breathe and fray into the margin in dithered yellow and stands a dithered landscape along the foot of the window that goes from peaks to sea as the page scrolls, with a sun at the end, a star per word left at the door (`door:words`) and a paper boat for a note; a touch ripples through all of it
+  changing, stars, marks, the door) and while on, makes the stripe breathe and fray into the margin in dithered yellow and stands a dithered landscape along the foot of the window that goes from peaks to sea as the page scrolls, with a sun at the end (the moon, in its real phase, bringing out a glittering sky and a faint Mumbai skyline in the dark theme), a star per word left at the door (`door:words`) and a paper boat for a note; a touch ripples through all of it
 - `js/door.js`: note from the previous visitor under the door and one word each, talking to `scripts/door/`
 - `scripts/door/core.mjs`: all of the door's logic; `worker.mjs` runs it on Cloudflare with D1,
   `server.mjs` on Node with `node:sqlite`. `scripts/test-door.mjs` pins its rules

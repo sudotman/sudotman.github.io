@@ -49,8 +49,9 @@ order their links join the entry nav.
 
 - `js/visitor.js`: the visitor's own layer, kept in localStorage and nowhere else. Stars (a
   button closing each work row and in its record), the highlighter (picked up from the yellow
-  chip; marks are drawn with the CSS Custom Highlight API and remembered by their words, per
-  `data-mark-scope`), and `[your copy]`, the page cut down to those two
+  chip, after which it is the pointer; with a mouse or stylus it inks as it is dragged, snapping
+  to whole words, and on touch it marks a selection when asked; marks are drawn with the CSS Custom
+  Highlight API and remembered by their words, per `data-mark-scope`), and `[your copy]`, the page cut down to those two
 - `js/language.js`: the name is the language switch. It rewrites every `[data-say]` element
   from `languages` in `content/home.json`, and the welcome line down the left edge
 - `js/ambient.js`: `[sound]` at the top right, and `sound` in the footer line. A synth

@@ -290,6 +290,7 @@
 
   function lift(id) {
     marks = marks.filter((mark) => mark.id !== id);
+    delete root.dataset.markerOver;
     said("lift");
     write(MARKS_KEY, marks);
     paint();
@@ -304,7 +305,7 @@
   let pen = null;
   let toast = null;
   let pending = null;       // a touch selection waiting for [mark it]
-  let suppressUntil = 0;    // the click that ends a selection must not also follow a link
+  let suppressUntil = 0;    // the click that ends a stroke must not also follow a link
 
   const markerOn = () => root.dataset.marker === "on";
 
@@ -323,7 +324,7 @@
     if (!toast) buildToast();
     toast.querySelector(".visitor-toast__say").textContent = coarse
       ? "marker in hand. select something, then mark it. tap a mark to lift it."
-      : "marker in hand. whatever you select stays marked. click a mark to lift it.";
+      : "marker in hand. drag it across the words to mark them. click a mark to lift it.";
     // A modal dialog sits in the top layer; showing again puts this above it.
     try {
       if (toast.matches(":popover-open")) toast.hidePopover();
@@ -348,6 +349,8 @@
     pen?.setAttribute("aria-pressed", String(on));
     if (pen) pen.title = on ? "put the highlighter down" : "the highlighter. pick it up";
     pending = null;
+    if (SUPPORTED) cancelInk();
+    delete root.dataset.markerOver;
     if (on) showToast();
     else hideToast();
   }
@@ -365,6 +368,119 @@
     const selection = getSelection();
     if (!selection || selection.isCollapsed || !selection.rangeCount) return null;
     return selection.getRangeAt(0);
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* Ink                                                                     */
+  /* ---------------------------------------------------------------------- */
+
+  // Controls inside a markable part keep working as controls under the pen.
+  const UNINKABLE = "button, input, textarea, select, summary, label, [contenteditable], .visitor-toast";
+  // What a highlighter stroke snaps out to the ends of. Nobody marks half a word.
+  const WORD = /[\p{L}\p{N}\p{M}'’_-]/u;
+  const EDGE = 48;          // how close to the top or bottom a stroke has to come to scroll
+
+  let ink = null;           // the stroke being drawn
+  let hoverFrame = 0;
+
+  // A touch draws nothing; it scrolls, and selects with its handles.
+  const inks = (event) => event.pointerType === "mouse" || event.pointerType === "pen";
+
+  function caretAt(x, y) {
+    if (document.caretPositionFromPoint) {
+      const at = document.caretPositionFromPoint(x, y);
+      return at && { node: at.offsetNode, offset: at.offset };
+    }
+    const at = document.caretRangeFromPoint?.(x, y);
+    return at && { node: at.startContainer, offset: at.startOffset };
+  }
+
+  // Past the end of the part being marked, the stroke holds at its edge.
+  function within(scope, caret, x, y) {
+    if (caret && scope.contains(caret.node)) return caret;
+    const box = scope.getBoundingClientRect();
+    const after = y > box.bottom || (y >= box.top && x > box.right);
+    return { node: scope, offset: after ? scope.childNodes.length : 0 };
+  }
+
+  function strokeRange({ anchor, focus }) {
+    const range = document.createRange();
+    range.setStart(anchor.node, anchor.offset);
+    range.setEnd(focus.node, focus.offset);
+    if (range.collapsed) {
+      range.setStart(focus.node, focus.offset);
+      range.setEnd(anchor.node, anchor.offset);
+    }
+    const { startContainer: a, endContainer: b } = range;
+    if (a.nodeType === Node.TEXT_NODE) {
+      let at = range.startOffset;
+      while (at > 0 && WORD.test(a.data[at - 1])) at -= 1;
+      range.setStart(a, at);
+    }
+    if (b.nodeType === Node.TEXT_NODE) {
+      let at = range.endOffset;
+      while (at < b.data.length && WORD.test(b.data[at])) at += 1;
+      range.setEnd(b, at);
+    }
+    return range;
+  }
+
+  function scrollerOf(node) {
+    for (let at = node.parentElement; at && at !== document.body; at = at.parentElement) {
+      const { overflowY } = getComputedStyle(at);
+      if ((overflowY === "auto" || overflowY === "scroll") && at.scrollHeight > at.clientHeight) return at;
+    }
+    return null;
+  }
+
+  function draw() {
+    if (!ink) return;
+    ink.frame = 0;
+    ink.focus = within(ink.scope, caretAt(ink.x, ink.y), ink.x, ink.y);
+    const range = strokeRange(ink);
+    ink.range = range.collapsed ? null : range;
+    const wet = new Highlight();
+    const struck = new Highlight();
+    struck.priority = 2;
+    if (ink.range) {
+      wet.add(range);
+      redactions(range).forEach((part) => struck.add(part));
+    }
+    CSS.highlights.set("visitor-ink", wet);
+    CSS.highlights.set("visitor-ink-redacted", struck);
+
+    // Near the top or bottom of the window the page comes to meet the pen, faster the
+    // closer it gets, as a selection would.
+    const box = ink.scroller ? ink.scroller.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+    const over = ink.y < box.top + EDGE ? ink.y - box.top - EDGE : ink.y > box.bottom - EDGE ? ink.y - box.bottom + EDGE : 0;
+    if (over) {
+      const step = Math.sign(over) * Math.min(24, Math.ceil(Math.abs(over) / 3));
+      (ink.scroller || window).scrollBy(0, step);
+      ink.frame = requestAnimationFrame(draw);
+    }
+  }
+
+  function cancelInk() {
+    if (!ink) return;
+    cancelAnimationFrame(ink.frame);
+    try {
+      if (root.hasPointerCapture(ink.pointer)) root.releasePointerCapture(ink.pointer);
+    } catch {}
+    ink = null;
+    delete root.dataset.inking;
+    CSS.highlights.delete("visitor-ink");
+    CSS.highlights.delete("visitor-ink-redacted");
+  }
+
+  // Over a mark the pen shows it would lift it.
+  function hover(event) {
+    const { clientX: x, clientY: y } = event;
+    if (hoverFrame) return;
+    hoverFrame = requestAnimationFrame(() => {
+      hoverFrame = 0;
+      if (markerOn() && !ink && markAt(x, y)) root.dataset.markerOver = "";
+      else delete root.dataset.markerOver;
+    });
   }
 
   /* ---------------------------------------------------------------------- */
@@ -570,38 +686,71 @@
   }, true);
 
   if (SUPPORTED) {
-    // A work row is one link, and a browser will not start a selection inside a link:
-    // some drag the link away, some do nothing. So for as long as the button is held the
-    // link is not one. Its address is taken off on the way down and put back on the way
-    // up, before the click, so a plain click still goes where it always went.
-    let held = null;
-    const giveBack = () => {
-      if (held) held.link.setAttribute("href", held.href);
-      held = null;
-    };
-    document.addEventListener("mousedown", (event) => {
-      giveBack();
-      if (!markerOn() || event.button !== 0) return;
-      const link = event.target.closest?.("a[href]");
-      if (!link || !link.closest("[data-mark-scope]")) return;
-      held = { link, href: link.getAttribute("href") };
-      link.removeAttribute("href");
+    // With a mouse or a stylus the pen draws: pressed on the words, dragged across them,
+    // the ink goes down as it moves and stays when it is lifted. It does not go through
+    // the browser's own text selection, which will not start inside a link, jumps between
+    // blocks and paints its own colour first. A press that does not move is still a click,
+    // so a link under the pen still goes where it always went.
+    document.addEventListener("pointerdown", (event) => {
+      if (!markerOn() || event.button !== 0 || !inks(event)) return;
+      const scope = event.target.closest?.("[data-mark-scope]");
+      if (!scope || event.target.closest(UNINKABLE)) return;
+      const anchor = caretAt(event.clientX, event.clientY);
+      if (!anchor || !scope.contains(anchor.node)) return;
+      cancelInk();
+      ink = { pointer: event.pointerId, scope, anchor, focus: anchor, x0: event.clientX, y0: event.clientY,
+        x: event.clientX, y: event.clientY, started: false, range: null, frame: 0, scroller: scrollerOf(scope) };
     }, true);
-    addEventListener("mouseup", giveBack, true);
-    addEventListener("blur", giveBack);
 
-    // With a mouse the mark is made the moment the selection is let go of.
-    document.addEventListener("mouseup", (event) => {
-      if (!markerOn() || coarse || event.button !== 0) return;
-      const range = selectedRange();
-      if (!range || !capture(range)) return;
-      getSelection().removeAllRanges();
+    // The press must not start a selection or a drag of its own.
+    document.addEventListener("mousedown", (event) => {
+      if (ink) event.preventDefault();
+    }, true);
+
+    document.addEventListener("pointermove", (event) => {
+      if (!markerOn() || !inks(event)) return;
+      if (!ink) return hover(event);
+      if (event.pointerId !== ink.pointer) return;
+      ink.x = event.clientX;
+      ink.y = event.clientY;
+      if (!ink.started) {
+        if (Math.hypot(ink.x - ink.x0, ink.y - ink.y0) < 4) return;
+        ink.started = true;
+        root.dataset.inking = "";
+        delete root.dataset.markerOver;
+        try {
+          root.setPointerCapture(ink.pointer);
+        } catch {}
+      }
+      if (!ink.frame) ink.frame = requestAnimationFrame(draw);
+    }, true);
+
+    document.addEventListener("pointerup", (event) => {
+      if (!ink || event.pointerId !== ink.pointer) return;
+      const { started } = ink;
+      if (started) draw();
+      const range = ink.range;
+      cancelInk();
+      if (!started) return;
+      // The click that ends a stroke is not a click on what it ended over.
       suppressUntil = performance.now() + 400;
-    });
+      if (range) capture(range);
+    }, true);
 
-    // On a touch screen a selection is adjusted by its handles, so it waits to be asked.
+    document.addEventListener("pointercancel", (event) => {
+      if (ink && event.pointerId === ink.pointer) cancelInk();
+    }, true);
+
+    // A wheel turned mid-stroke moves the words under the pen.
+    addEventListener("scroll", () => {
+      if (ink?.started && !ink.frame) ink.frame = requestAnimationFrame(draw);
+    }, true);
+    addEventListener("blur", cancelInk);
+
+    // A selection made some other way (a finger and its handles, the keyboard) waits to be
+    // asked: it is still being adjusted, and the pen did not draw it.
     document.addEventListener("selectionchange", () => {
-      if (!markerOn() || !coarse || !toast) return;
+      if (!markerOn() || !toast || ink) return;
       const range = selectedRange();
       pending = range ? range.cloneRange() : pending;
       toast.querySelector("[data-mark-pending]").hidden = !range;

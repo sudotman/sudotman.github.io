@@ -972,8 +972,52 @@ li:hover > .work-star,
   color: var(--block);
 }
 
-/* With the marker in hand a row should take a selection, not light up or
-   drag away as a link. */
+/* Ink still wet: what the pen is drawing over before it is let go. It is the
+   mark itself, so it looks exactly like one. */
+::highlight(visitor-ink) {
+  background-color: var(--yellow);
+  color: var(--on-accent);
+}
+
+::highlight(visitor-ink-redacted) {
+  background-color: var(--block);
+  color: var(--block);
+}
+
+/* The pen is the pointer for as long as it is held. Controls stay controls,
+   and a link outside the parts of the page it can mark still goes somewhere. */
+html[data-marker="on"] body,
+html[data-marker="on"] body * {
+  cursor: var(--marker-cursor) 3 29, text;
+}
+
+html[data-marker="on"] :is(button, summary, label, .visitor-toast, .visitor-toast *),
+html[data-marker="on"] a:not([data-mark-scope] a) {
+  cursor: pointer;
+}
+
+html[data-marker="on"] :is(input, textarea, select) {
+  cursor: auto;
+}
+
+/* Over a mark, a click lifts it. */
+html[data-marker-over] [data-mark-scope],
+html[data-marker-over] [data-mark-scope] * {
+  cursor: var(--marker-lift-cursor) 3 29, pointer;
+}
+
+/* While the pen is down nothing else answers it: no native selection drawn
+   underneath, no other cursor. */
+html[data-inking],
+html[data-inking] * {
+  cursor: var(--marker-cursor) 3 29, text !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+/* With the marker in hand a row should take a selection (on a touch screen,
+   where the selection's own handles do the marking), not light up or drag
+   away as a link. */
 html[data-marker="on"] a,
 html[data-marker="on"] a * {
   user-select: text;

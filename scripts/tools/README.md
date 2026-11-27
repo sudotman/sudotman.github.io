@@ -9,8 +9,8 @@ artifact.
 | path | what it does | built on |
 |---|---|---|
 | `/` | the hub | |
-| `/dl` | save a video or its sound from YouTube, Instagram, X, Reddit… | [cobalt](https://github.com/imputnet/cobalt) |
-| `/sticker` | a GIF from X, or any short clip, as a WhatsApp sticker | cobalt + ffmpeg |
+| `/dl` | save a video or its sound from YouTube, Instagram, X, Reddit…, with cobalt's settings under *more settings* | [cobalt](https://github.com/imputnet/cobalt) |
+| `/sticker` | a GIF from X, or any short clip, trimmed and framed for a WhatsApp sticker | cobalt + ffmpeg |
 | `/song` | a song link from one app, for every app | Spotify's page, iTunes search, YouTube |
 | films | Seerr, the media request page, on its own hostname | the existing Seerr container |
 
@@ -34,9 +34,22 @@ phone ──https──▶ Cloudflare ──tunnel──▶ cloudflared ─┬�
   tunnel) nothing is asked, and with no password set the heavy tools are
   home-only. The hub, the pages and song lookups are open; song lookups are
   limited to 20 a minute per address.
-- **Stickers** (`sticker.mjs`): WhatsApp takes an animated WebP, 512×512, under
-  500 KB, ten seconds at most. The encode walks a ladder (frame rate, then
-  quality) until one fits, skipping rungs when a try is far over.
+- **Stickers** (`sticker.mjs`): a WebP saved on a phone arrives in WhatsApp as
+  a photo, not a sticker. What works on a phone is WhatsApp's own sticker
+  maker (sticker tray → *Create*), which turns a video or GIF from the photo
+  library into an animated sticker. So the page makes, by default, a short
+  square silent MP4 to save to Photos; it can also make a GIF, or the finished
+  WebP (512×512, under 500 KB, ten seconds at most, encoded down a frame-rate
+  and quality ladder until it fits) for attaching in WhatsApp Web or desktop,
+  which sends it as a sticker.
+- **Download settings** (`fetchOptions` in `cobalt.mjs`): only cobalt's own
+  values pass, and never `alwaysProxy` or `localProcessing`. cobalt rejects
+  unknown keys, so a new setting is added there and on the page together. The
+  page keeps a visitor's choices in their browser.
+- **Caching**: Cloudflare gives static files a four-hour browser cache
+  whatever the app says, so pages link their CSS and JS with `?v=` and a
+  fingerprint of `public/`. A redeploy changes it, and every phone picks up
+  the new files on its next page load.
 - **Songs** (`song.mjs`): song.link closed its free API in 2026, so matching is
   done here. Spotify links for songs from elsewhere are Spotify searches,
   because Spotify's search API needs an account.
@@ -108,10 +121,9 @@ and restart cobalt. Never use your main Google account's cookies.
 
 ## Known gaps
 
-- **Getting a sticker into WhatsApp is untested on phones.** The page saves
-  the WebP and offers the share sheet. Sending the file from WhatsApp Web
-  should deliver it as a sticker, but check this on an iPhone and an Android
-  phone before telling everyone.
+- **The phone route is untested.** WhatsApp says its sticker maker turns
+  videos into moving stickers; check that the clip (and the GIF) come through
+  on an iPhone and an Android phone before telling everyone.
 - `/dl` with *no sound* on a silent GIF from X returns an empty file (a cobalt
   quirk; *video* works). The sticker tool asks for *video* for this reason.
 - Jellyfin is not exposed. The plan is a router port-forward with a reverse

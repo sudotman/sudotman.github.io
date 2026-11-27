@@ -23,6 +23,8 @@
   const makeButton = document.getElementById('make');
   const made = document.getElementById('made');
   const madeImage = document.getElementById('made-image');
+  const madeVideo = document.getElementById('made-video');
+  const keyOptions = document.getElementById('key-options');
   const madeNote = document.getElementById('made-note');
   const saveLink = document.getElementById('save');
   const shareButton = document.getElementById('share');
@@ -35,6 +37,7 @@
   pasteInto(document.getElementById('paste'), linkInput);
 
   const fit = function () { return editor.querySelector('input[name="fit"]:checked').value; };
+  const format = function () { return editor.querySelector('input[name="format"]:checked').value; };
   const seconds = function (value) { return (Math.round(value * 10) / 10).toFixed(1) + 's'; };
 
   // ---------------------------------------------------------- getting a clip
@@ -64,7 +67,7 @@
     updateFrame();
     say(status, length > MAX_SECONDS
       ? 'got it. stickers can be ten seconds at most, so pick the part you want.'
-      : 'got it. trim it, frame it, then make the sticker.');
+      : 'got it. trim it, frame it, then make it.');
     editor.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
@@ -146,6 +149,24 @@
   });
   focusInput.addEventListener('input', updateFrame);
 
+  // ---------------------------------------------------------- what to make
+
+  // An MP4 can't be see-through, so the colour key is only offered for the others.
+  function updateFormat() {
+    const clip = format() === 'clip';
+    keyOptions.classList.toggle('hidden', clip);
+    if (clip && keyOn.checked) {
+      keyOn.checked = false;
+      keyRow.classList.add('hidden');
+      stage.classList.remove('picking');
+    }
+  }
+
+  editor.querySelectorAll('input[name="format"]').forEach(function (radio) {
+    radio.addEventListener('change', updateFormat);
+  });
+  updateFormat();
+
   // ---------------------------------------------------------- see-through colour
 
   keyOn.addEventListener('change', function () {
@@ -194,7 +215,7 @@
     }).join('');
     keyColour = hex;
     keySwatch.style.background = '#' + hex;
-    say(status, 'that colour will be see-through. make the sticker to see how it looks.');
+    say(status, 'that colour will be see-through. make it to see how it looks.');
   });
 
   // ---------------------------------------------------------- make
@@ -202,11 +223,12 @@
   makeButton.addEventListener('click', async function () {
     if (!source) return;
     makeButton.disabled = true;
-    say(status, 'making the sticker… this takes a few seconds.');
+    say(status, 'making it… this takes a few seconds.');
     const wide = source.width >= source.height;
     const focus = Number(focusInput.value);
     const body = {
       id: source.id,
+      format: format(),
       start: Number(startInput.value),
       end: Number(endInput.value),
       fit: fit(),
@@ -233,15 +255,31 @@
       return say(status, message, true);
     }
     const blob = await response.blob();
+    const madeAs = response.headers.get('x-sticker-format') || 'webp';
+    const name = response.headers.get('x-sticker-name') || 'sticker.webp';
     if (madeUrl) URL.revokeObjectURL(madeUrl);
     madeUrl = URL.createObjectURL(blob);
-    madeFile = new File([blob], 'sticker.webp', { type: 'image/webp' });
-    madeImage.src = madeUrl;
+    madeFile = new File([blob], name, { type: blob.type });
+    const moving = madeAs === 'clip';
+    madeVideo.classList.toggle('hidden', !moving);
+    madeImage.classList.toggle('hidden', moving);
+    if (moving) {
+      madeImage.removeAttribute('src');
+      madeVideo.src = madeUrl;
+    } else {
+      madeVideo.removeAttribute('src');
+      madeImage.src = madeUrl;
+    }
     saveLink.href = madeUrl;
+    saveLink.download = name;
     const kb = Math.round(Number(response.headers.get('x-sticker-bytes')) / 1024);
-    madeNote.textContent = response.headers.get('x-sticker-seconds') + 's at '
-      + response.headers.get('x-sticker-fps') + ' frames a second, ' + kb + ' KB (WhatsApp allows 500).';
-    const canShare = navigator.canShare && navigator.canShare({ files: [madeFile] });
+    madeNote.textContent = response.headers.get('x-sticker-seconds') + 's, ' + kb + ' KB'
+      + (madeAs === 'webp' ? ', at ' + response.headers.get('x-sticker-fps') + ' frames a second (whatsapp allows 500 KB).' : '.');
+    made.querySelectorAll('details[data-for]').forEach(function (help) {
+      help.classList.toggle('hidden', help.dataset.for.split(' ').indexOf(madeAs) === -1);
+    });
+    // The share sheet is how an iPhone saves to Photos; a sticker file belongs on a computer.
+    const canShare = madeAs !== 'webp' && navigator.canShare && navigator.canShare({ files: [madeFile] });
     shareButton.classList.toggle('hidden', !canShare);
     made.classList.remove('hidden');
     say(status, 'done.');

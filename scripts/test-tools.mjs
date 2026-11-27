@@ -7,8 +7,8 @@
 
 import assert from 'node:assert/strict';
 import { createGate, createLimiter, isPrivateAddress, COOKIE } from './tools/app/gate.mjs';
-import { explainError, localTunnel, shapeResult, isWebUrl } from './tools/app/cobalt.mjs';
-import { normaliseOptions, filterChain, encodeArgs, nextRung, LADDER, MAX_SECONDS } from './tools/app/sticker.mjs';
+import { explainError, localTunnel, shapeResult, isWebUrl, fetchOptions } from './tools/app/cobalt.mjs';
+import { normaliseOptions, filterChain, encodeArgs, plainChain, clipArgs, gifArgs, nextRung, LADDER, MAX_SECONDS } from './tools/app/sticker.mjs';
 import { recognise, splitVideoTitle, plain } from './tools/app/song.mjs';
 
 let passed = 0;
@@ -169,6 +169,45 @@ await test('the filter chain frames, keys and pads to 512 square', () => {
   assert.deepEqual(args.slice(args.indexOf('-ss'), args.indexOf('-ss') + 4), ['-ss', '1', '-t', '2']);
   assert.ok(args.includes('libwebp_anim'));
   assert.equal(args[args.indexOf('-loop') + 1], '0');
+});
+
+await test('the phone gets a clip by default; gif and webp on request', () => {
+  assert.equal(normaliseOptions({}, 3).format, 'clip');
+  assert.equal(normaliseOptions({ format: 'gif' }, 3).format, 'gif');
+  assert.equal(normaliseOptions({ format: 'exe' }, 3).format, 'clip');
+  const fit = plainChain(normaliseOptions({}, 3), 30);
+  assert.doesNotMatch(fit, /pad=/, 'a clip cannot be see-through, so it is not padded');
+  assert.match(fit, /trunc\(iw\/2\)\*2/, 'h264 needs even sides');
+  const clip = clipArgs('in.mp4', 'out.mp4', normaliseOptions({ fit: 'fill', key: '00ff00' }, 3));
+  assert.ok(clip.includes('libx264') && clip.includes('-an'));
+  assert.doesNotMatch(clip.join(' '), /colorkey/, 'the clip ignores the colour key');
+  const gif = gifArgs('in.mp4', 'out.gif', normaliseOptions({ key: '00ff00' }, 3));
+  assert.match(gif.join(' '), /colorkey=0x00ff00.*reserve_transparent=1/);
+});
+
+await test('download settings only pass what cobalt takes', () => {
+  const plainOnes = fetchOptions({});
+  assert.deepEqual(plainOnes, {
+    downloadMode: 'auto', videoQuality: '1080', youtubeVideoCodec: 'h264', youtubeVideoContainer: 'auto',
+    audioFormat: 'mp3', audioBitrate: '320', filenameStyle: 'pretty', convertGif: true,
+  });
+  const chosen = fetchOptions({
+    mode: 'audio', quality: '2160', youtubeVideoCodec: 'av1', audioFormat: 'opus', audioBitrate: '128',
+    youtubeBetterAudio: true, allowH265: 'yes', subtitleLang: 'en', youtubeDubLang: 'hi; rm', convertGif: false,
+    alwaysProxy: false, localProcessing: 'forced',
+  });
+  assert.equal(chosen.downloadMode, 'audio');
+  assert.equal(chosen.videoQuality, '2160');
+  assert.equal(chosen.youtubeVideoCodec, 'av1');
+  assert.equal(chosen.audioFormat, 'opus');
+  assert.equal(chosen.youtubeBetterAudio, true);
+  assert.equal(chosen.allowH265, undefined, 'only a real true switches it on');
+  assert.equal(chosen.subtitleLang, 'en');
+  assert.equal(chosen.youtubeDubLang, undefined);
+  assert.equal(chosen.convertGif, false);
+  assert.equal(chosen.alwaysProxy, undefined, 'the page never turns off the proxy');
+  assert.equal(chosen.localProcessing, undefined);
+  assert.equal(fetchOptions({ youtubeVideoCodec: 'h266', quality: '99' }).youtubeVideoCodec, 'h264');
 });
 
 await test('the ladder skips rungs when far over, and always tries the last', () => {

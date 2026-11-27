@@ -9,7 +9,46 @@
  */
 
 export const MODES = new Set(['auto', 'audio', 'mute']);
-export const QUALITIES = new Set(['max', '2160', '1440', '1080', '720', '480', '360']);
+export const QUALITIES = new Set(['max', '4320', '2160', '1440', '1080', '720', '480', '360', '240', '144']);
+
+const CHOICES = {
+  youtubeVideoCodec: ['h264', 'av1', 'vp9'],
+  youtubeVideoContainer: ['auto', 'mp4', 'webm', 'mkv'],
+  audioFormat: ['mp3', 'best', 'ogg', 'opus', 'wav'],
+  audioBitrate: ['320', '256', '128', '96', '64'],
+  filenameStyle: ['pretty', 'classic', 'basic', 'nerdy'],
+};
+const SWITCHES = ['youtubeBetterAudio', 'allowH265', 'tiktokFullAudio', 'disableMetadata'];
+const LANGUAGE = /^[0-9a-zA-Z-]{2,8}$/;
+
+/**
+ * What the download page asked for, as a cobalt request. Only cobalt's own
+ * values get through; anything else falls back to the defaults the page shows.
+ * cobalt rejects unknown keys, so nothing is passed that isn't listed here.
+ */
+export function fetchOptions(body = {}) {
+  const options = {
+    downloadMode: MODES.has(body.mode) ? body.mode : 'auto',
+    videoQuality: QUALITIES.has(String(body.quality)) ? String(body.quality) : '1080',
+    youtubeVideoCodec: 'h264',
+    youtubeVideoContainer: 'auto',
+    audioFormat: 'mp3',
+    audioBitrate: '320',
+    filenameStyle: 'pretty',
+    convertGif: body.convertGif !== false,
+  };
+  for (const [key, allowed] of Object.entries(CHOICES)) {
+    if (allowed.includes(String(body[key]))) options[key] = String(body[key]);
+  }
+  for (const key of SWITCHES) {
+    if (body[key] === true) options[key] = true;
+  }
+  for (const key of ['youtubeDubLang', 'subtitleLang']) {
+    const value = String(body[key] || '').trim();
+    if (LANGUAGE.test(value)) options[key] = value;
+  }
+  return options;
+}
 
 /** What to tell a person for each of cobalt's error codes. */
 const MESSAGES = [
@@ -20,6 +59,7 @@ const MESSAGES = [
   [/rate_exceeded/, 'too many at once. wait a minute and try again.'],
   [/fetch\.(fail|critical|rate)/, "the site didn't answer properly. try again in a bit."],
   [/content\.region/, "that isn't available from here."],
+  [/no_matching_format|youtube\.codec/, "that video doesn't come in that codec or quality. set the youtube codec back to h264, or pick another quality."],
 ];
 
 export function explainError(code = '') {

@@ -12,7 +12,7 @@
  */
 
 import http from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -22,9 +22,9 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 
 import { clientAddress, createGate, createLimiter } from './gate.mjs';
-import { createCobalt, isWebUrl, MODES, QUALITIES } from './cobalt.mjs';
+import { createCobalt, isWebUrl, fetchOptions } from './cobalt.mjs';
 import { createSongLookup, isSongUrl } from './song.mjs';
-import { makeSticker, probe, toPreviewable, MAX_BYTES } from './sticker.mjs';
+import { makeOutput, probe, toPreviewable, MAX_BYTES, OUTPUT_TYPES, OUTPUT_NAMES } from './sticker.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(HERE, 'public');
@@ -186,16 +186,7 @@ async function api(request, response, url) {
   if (route === 'POST /api/fetch') {
     const body = await readJson(request);
     if (!isWebUrl(body.url)) return fail(response, 400, 'paste a link first.');
-    const mode = MODES.has(body.mode) ? body.mode : 'auto';
-    const quality = QUALITIES.has(String(body.quality)) ? String(body.quality) : '1080';
-    const result = await cobalt.ask({
-      url: body.url.trim(),
-      downloadMode: mode,
-      videoQuality: quality,
-      audioFormat: 'mp3',
-      audioBitrate: '320',
-      convertGif: body.gif !== false,
-    });
+    const result = await cobalt.ask({ url: body.url.trim(), ...fetchOptions(body) });
     return send(response, result.status === 'error' ? 422 : 200, result);
   }
 
@@ -239,16 +230,18 @@ async function api(request, response, url) {
     if (!ID.test(String(body.id || ''))) return fail(response, 400, 'fetch a clip first.');
     const file = sourcePath(body.id);
     if (!(await stat(file).catch(() => null))) return fail(response, 404, 'that clip has expired. fetch it again.');
-    const work = path.join(WORK, `${randomUUID()}.webp`);
-    const result = await encode(() => makeSticker(file, work, body));
+    const work = path.join(WORK, randomUUID());
+    const result = await encode(() => makeOutput(file, work, body));
     if (!result.ok) {
-      return fail(response, 422, `even at its smallest it's ${Math.round(result.bytes / 1024)} KB, over WhatsApp's ${Math.round(MAX_BYTES / 1024)} KB. make it shorter.`);
+      return fail(response, 422, `even at its smallest it's ${Math.round(result.bytes / 1024)} KB, over WhatsApp's ${Math.round(MAX_BYTES / 1024)} KB. make it shorter, or make the clip instead.`);
     }
+    const format = result.options.format;
     return send(response, 200, result.data, {
-      'content-type': 'image/webp',
+      'content-type': OUTPUT_TYPES[format],
+      'x-sticker-format': format,
+      'x-sticker-name': OUTPUT_NAMES[format],
       'x-sticker-bytes': String(result.bytes),
       'x-sticker-fps': String(result.fps),
-      'x-sticker-quality': String(result.quality),
       'x-sticker-seconds': String(Math.round((result.options.end - result.options.start) * 10) / 10),
     });
   }
@@ -303,14 +296,36 @@ async function tunnel(request, response, url) {
   await pipeline(Readable.fromWeb(upstream.body), response).catch(() => {});
 }
 
-async function staticFile(response, name) {
+/**
+ * A fingerprint of the public files, fixed for the life of the process (they
+ * only change with a rebuild). Pages link their CSS and JS with it, because
+ * Cloudflare overrides `no-cache` on static files with a four-hour browser
+ * cache; a new fingerprint is a new URL, so a redeploy reaches every phone.
+ */
+let assetVersion = '';
+async function version() {
+  if (assetVersion) return assetVersion;
+  const hash = createHash('sha256');
+  for (const name of (await readdir(PUBLIC)).sort()) {
+    hash.update(name);
+    hash.update(await readFile(path.join(PUBLIC, name)));
+  }
+  assetVersion = hash.digest('hex').slice(0, 10);
+  return assetVersion;
+}
+
+async function staticFile(response, name, versioned = false) {
   const file = path.join(PUBLIC, name);
   if (!file.startsWith(PUBLIC + path.sep)) return fail(response, 404, 'no such thing.');
-  const data = await readFile(file).catch(() => null);
+  let data = await readFile(file).catch(() => null);
   if (!data) return fail(response, 404, 'no such thing.');
+  if (file.endsWith('.html')) {
+    const v = await version();
+    data = data.toString('utf8').replace(/(["'])\/static\/([\w.-]+)\1/g, `$1/static/$2?v=${v}$1`);
+  }
   send(response, 200, data, {
     'content-type': TYPES[path.extname(file)] || 'application/octet-stream',
-    'cache-control': 'no-cache',
+    'cache-control': versioned ? 'public, max-age=31536000, immutable' : 'no-cache',
   });
 }
 
@@ -327,7 +342,10 @@ const server = http.createServer(async (request, response) => {
     if (url.pathname.startsWith('/api/')) return await api(request, response, url);
     if (request.method !== 'GET' && request.method !== 'HEAD') return fail(response, 405, 'no.');
     if (PAGES[url.pathname]) return await staticFile(response, PAGES[url.pathname]);
-    if (url.pathname.startsWith('/static/')) return await staticFile(response, url.pathname.slice('/static/'.length));
+    if (url.pathname.startsWith('/static/')) {
+      const versioned = url.searchParams.get('v') === (await version());
+      return await staticFile(response, url.pathname.slice('/static/'.length), versioned);
+    }
     return fail(response, 404, 'no such thing.');
   } catch (error) {
     if (response.headersSent) return response.destroy();

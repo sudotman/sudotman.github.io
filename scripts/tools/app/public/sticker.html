@@ -42,16 +42,23 @@
       <span></span><span class="small" id="length-out"></span><span></span>
     </div>
 
+    <fieldset class="options stacked">
+      <legend>make it as</legend>
+      <label><input type="radio" name="format" value="clip" checked> a clip for my phone <span class="small">(whatsapp turns it into the sticker)</span></label>
+      <label><input type="radio" name="format" value="gif"> a gif</label>
+      <label><input type="radio" name="format" value="webp"> a finished sticker <span class="small">(for whatsapp on a computer)</span></label>
+    </fieldset>
+
     <fieldset class="options">
       <legend>shape</legend>
-      <label><input type="radio" name="fit" value="fit" checked> whole picture (see-through edges)</label>
+      <label><input type="radio" name="fit" value="fit" checked> whole picture</label>
       <label><input type="radio" name="fit" value="fill"> fill the square (crop)</label>
     </fieldset>
     <div class="trim hidden" id="focus-row">
       <span id="focus-label">left / right</span><input type="range" id="focus" min="0" max="1" step="0.01" value="0.5"><span></span>
     </div>
 
-    <fieldset class="options">
+    <fieldset class="options" id="key-options">
       <legend>background</legend>
       <label><input type="checkbox" id="key-on"> make one colour see-through</label>
     </fieldset>
@@ -60,23 +67,31 @@
       <span>how much</span><input type="range" id="key-amount" min="0.03" max="0.45" step="0.01" value="0.15"><span></span>
     </div>
 
-    <button type="button" id="make">make sticker</button>
+    <button type="button" id="make">make it</button>
   </section>
 
-  <section id="made" class="result made hidden" aria-label="your sticker">
-    <div class="stage"><img id="made-image" alt="the sticker"></div>
+  <section id="made" class="result made hidden" aria-label="what you made">
+    <div class="stage"><img id="made-image" alt="the sticker" class="hidden"><video id="made-video" autoplay loop muted playsinline class="hidden"></video></div>
     <p class="small" id="made-note"></p>
     <div class="actions">
-      <a class="button" id="save" download="sticker.webp" href="#">save</a>
-      <button type="button" id="share" class="hidden">send…</button>
+      <button type="button" id="share" class="hidden">save to photos…</button>
+      <a class="button" id="save" download="sticker.mp4" href="#">download</a>
     </div>
-    <details open>
-      <summary>getting it into whatsapp</summary>
+    <details open data-for="clip gif">
+      <summary>making it a sticker</summary>
       <ol>
-        <li><b>quickest, on a computer:</b> open whatsapp web or the desktop app, attach the saved <code>sticker.webp</code> in a chat (yourself is fine), and send. it arrives as a sticker; on your phone, tap it and choose <b>add to favourites</b>.</li>
-        <li><b>iphone:</b> tap <b>send…</b>, pick whatsapp and a chat. if it lands as a photo instead of a sticker, use the computer route once.</li>
-        <li><b>android:</b> save it, then open it in a sticker app such as <i>sticker maker</i> to add it to a pack.</li>
+        <li><b>get it into photos.</b> on an iphone, tap <b>save to photos…</b> and choose <b>save video</b> (or <b>save image</b> for a gif). on android, <b>download</b> puts it in your gallery.</li>
+        <li><b>in whatsapp,</b> open any chat, tap the sticker button by the message box, then <b>create sticker</b> (the <b>+</b>), and pick it. whatsapp loops it as a moving sticker; trim it there if it asks.</li>
+        <li>send it once (to yourself is fine). it stays in your recent stickers; tap and hold it to add it to favourites.</li>
       </ol>
+    </details>
+    <details open data-for="webp" class="hidden">
+      <summary>sending it as a sticker</summary>
+      <ol>
+        <li>on a computer, open whatsapp web or the desktop app and attach <code>sticker.webp</code> in a chat (yourself is fine). it goes as a sticker.</li>
+        <li>on your phone, tap it and choose <b>add to favourites</b>.</li>
+      </ol>
+      <p class="small">a webp saved on a phone usually arrives as a photo, not a sticker. on the phone, make the clip instead.</p>
     </details>
   </section>
 </main>

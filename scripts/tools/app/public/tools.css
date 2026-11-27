@@ -180,6 +180,9 @@ button.quiet:hover { background: transparent; color: var(--link); }
 }
 .options legend { padding: 0; margin-bottom: 6px; color: var(--muted); }
 .options label { display: inline-flex; gap: 6px; align-items: center; }
+.options.stacked { flex-direction: column; gap: 6px; }
+.options.stacked label { display: block; }
+.options.stacked input { margin: 0 6px 0 0; }
 select {
   padding: 4px 6px;
   border: 1px solid var(--edge);
@@ -246,6 +249,24 @@ select {
 details { margin-top: 18px; font-size: 16px; }
 summary { cursor: pointer; color: var(--link); }
 details ol { padding-left: 1.2em; }
+
+/* the download page's more settings: one setting a line, groups named in the margin's grey */
+details.more { margin: 0 0 14px; }
+.settings { display: grid; gap: 10px; padding: 10px 0 4px 14px; border-left: 1px solid var(--rule); margin-top: 8px; }
+.settings label { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.settings label.check { align-items: baseline; }
+.settings .setting-group { margin: 8px 0 0; color: var(--muted); }
+.settings .setting-group:first-child { margin-top: 0; }
+.settings p { margin: 0; }
+.settings input.short {
+  width: 6em;
+  padding: 4px 6px;
+  border: 1px solid var(--edge);
+  border-radius: 0;
+  background: var(--field);
+  color: var(--strong);
+  font: inherit;
+}
 
 footer { margin-top: 48px; padding-top: 10px; border-top: 1px solid var(--rule); font-size: 15px; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
 

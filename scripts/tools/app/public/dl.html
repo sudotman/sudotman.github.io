@@ -32,13 +32,76 @@
       <label><input type="radio" name="mode" value="mute"> no sound</label>
       <label>quality
         <select name="quality">
-          <option value="max">best</option>
+          <option value="max">best there is</option>
+          <option value="2160">4k</option>
+          <option value="1440">1440p</option>
           <option value="1080" selected>1080p</option>
           <option value="720">720p</option>
           <option value="480">480p (smaller)</option>
+          <option value="360">360p</option>
+          <option value="240">240p</option>
         </select>
       </label>
     </fieldset>
+    <details class="more" id="more">
+      <summary>more settings</summary>
+      <div class="settings">
+        <p class="setting-group">video</p>
+        <label>youtube codec
+          <select name="youtubeVideoCodec">
+            <option value="h264" selected>h264 (plays everywhere)</option>
+            <option value="av1">av1 (sharper, smaller; newer phones)</option>
+            <option value="vp9">vp9 (sharper; not on older iphones)</option>
+          </select>
+        </label>
+        <label>file type
+          <select name="youtubeVideoContainer">
+            <option value="auto" selected>whatever suits the codec</option>
+            <option value="mp4">mp4</option>
+            <option value="webm">webm</option>
+            <option value="mkv">mkv</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" name="allowH265"> h265 from tiktok and xiaohongshu <span class="small">(better, but older devices can't play it)</span></label>
+        <label class="check"><input type="checkbox" name="convertGif" checked> make gifs from x real .gif files <span class="small">(off keeps the smaller mp4)</span></label>
+
+        <p class="setting-group">sound</p>
+        <label>format
+          <select name="audioFormat">
+            <option value="mp3" selected>mp3</option>
+            <option value="best">as it was (no re-encode)</option>
+            <option value="opus">opus</option>
+            <option value="ogg">ogg</option>
+            <option value="wav">wav</option>
+          </select>
+        </label>
+        <label>bitrate
+          <select name="audioBitrate">
+            <option value="320" selected>320 kb/s</option>
+            <option value="256">256 kb/s</option>
+            <option value="128">128 kb/s</option>
+            <option value="96">96 kb/s</option>
+            <option value="64">64 kb/s</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" name="youtubeBetterAudio"> best youtube sound when there is one</label>
+        <label class="check"><input type="checkbox" name="tiktokFullAudio"> tiktok's original sound, not the clip</label>
+        <label>dubbed language <input type="text" name="youtubeDubLang" placeholder="e.g. hi" maxlength="8" autocomplete="off" spellcheck="false" class="short"></label>
+
+        <p class="setting-group">extras</p>
+        <label>subtitles <input type="text" name="subtitleLang" placeholder="e.g. en" maxlength="8" autocomplete="off" spellcheck="false" class="short"></label>
+        <label>file names
+          <select name="filenameStyle">
+            <option value="pretty" selected>pretty (title, quality)</option>
+            <option value="classic">classic</option>
+            <option value="basic">basic</option>
+            <option value="nerdy">nerdy (every detail)</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" name="disableMetadata"> leave out title and artist tags</label>
+        <p class="small">kept on this device. <a href="#" id="reset">[back to defaults]</a></p>
+      </div>
+    </details>
     <button type="submit">get it</button>
   </form>
   <p class="status" id="status" role="status" aria-live="polite"></p>

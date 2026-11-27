@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>download · tools</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/tools.css">
+</head>
+<body>
+<header class="top">
+  <p class="name"><a href="/">tools</a></p>
+  <nav aria-label="tools">
+    <a href="/dl" aria-current="page">[download]</a>
+    <a href="/sticker">[sticker]</a>
+    <a href="/song">[song]</a>
+  </nav>
+</header>
+<main>
+  <h1>download</h1>
+  <p class="lede">paste a link to a post or a video. youtube, instagram, x, reddit, tiktok, pinterest, soundcloud and more.</p>
+  <form id="fetch">
+    <div class="field">
+      <input type="url" name="url" placeholder="https://…" required autocomplete="off" inputmode="url" aria-label="link">
+      <button type="button" class="quiet" id="paste">[paste]</button>
+    </div>
+    <fieldset class="options">
+      <label><input type="radio" name="mode" value="auto" checked> video</label>
+      <label><input type="radio" name="mode" value="audio"> sound only</label>
+      <label><input type="radio" name="mode" value="mute"> no sound</label>
+      <label>quality
+        <select name="quality">
+          <option value="max">best</option>
+          <option value="1080" selected>1080p</option>
+          <option value="720">720p</option>
+          <option value="480">480p (smaller)</option>
+        </select>
+      </label>
+    </fieldset>
+    <button type="submit">get it</button>
+  </form>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+  <section class="result hidden" id="result" aria-label="files"></section>
+  <details>
+    <summary>on an iphone</summary>
+    <ol>
+      <li>tap the file's row; safari asks whether to download it.</li>
+      <li>open the <b>downloads</b> arrow in safari's address bar, tap the file, then share → <b>save video</b> to put it in photos.</li>
+    </ol>
+  </details>
+</main>
+<footer>
+  <span>kept by <a href="https://satyam.lol/">satyam</a>, for family</span>
+  <a href="#" data-theme-toggle>[dark]</a>
+</footer>
+<script src="/static/common.js"></script>
+<script src="/static/dl.js"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>song · tools</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/tools.css">
+</head>
+<body>
+<header class="top">
+  <p class="name"><a href="/">tools</a></p>
+  <nav aria-label="tools">
+    <a href="/dl">[download]</a>
+    <a href="/sticker">[sticker]</a>
+    <a href="/song" aria-current="page">[song]</a>
+  </nav>
+</header>
+<main>
+  <h1>song</h1>
+  <p class="lede">paste a song or album link from spotify, apple music, youtube music or youtube. you get the same song in every app.</p>
+  <form id="lookup">
+    <div class="field">
+      <input type="url" name="url" placeholder="https://open.spotify.com/…" required autocomplete="off" inputmode="url" aria-label="song link">
+      <button type="button" class="quiet" id="paste">[paste]</button>
+    </div>
+    <button type="submit">find it</button>
+  </form>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+  <section class="result hidden" id="result" aria-label="links"></section>
+  <p class="small">spotify links for songs from other apps open spotify's search, with the song typed in.</p>
+</main>
+<footer>
+  <span>kept by <a href="https://satyam.lol/">satyam</a>, for family</span>
+  <a href="#" data-theme-toggle>[dark]</a>
+</footer>
+<script src="/static/common.js"></script>
+<script src="/static/song.js"></script>
+</body>
+</html>

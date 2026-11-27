@@ -23,3 +23,8 @@ scripts/door/*.sqlite*
 
 # Local preview scaffolding (not part of the site)
 .claude/
+
+# tools.satyam.lol's secrets and working files on the PC
+scripts/tools/cookies.json
+scripts/tools/.docker/
+scripts/tools/update.log*

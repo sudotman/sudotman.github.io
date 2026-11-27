@@ -64,6 +64,9 @@ jobs:
       - name: Check the door
         run: node scripts/test-door.mjs
 
+      - name: Check the tools
+        run: node scripts/test-tools.mjs
+
       - name: Validate site content
         run: node scripts/validate-content.mjs
 

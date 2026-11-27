@@ -1,0 +1,54 @@
+# tools.satyam.lol, on the media PC. See README.md.
+name: tools
+
+services:
+  tools:
+    build: ./app
+    container_name: tools
+    init: true
+    restart: unless-stopped
+    depends_on: [cobalt]
+    environment:
+      COBALT: http://cobalt:9000
+      TOOLS_PASSWORD: ${TOOLS_PASSWORD:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      FILMS_URL: ${FILMS_URL:-}
+    ports:
+      # The LAN address, for use at home and for testing before the tunnel.
+      - "8282:3000"
+    tmpfs:
+      - /tmp:size=1g
+    mem_limit: 1g
+
+  cobalt:
+    image: ghcr.io/imputnet/cobalt:11
+    container_name: tools-cobalt
+    init: true
+    read_only: true
+    restart: unless-stopped
+    environment:
+      # Internal on purpose: the tools app rewrites cobalt's file links to its own /tunnel.
+      API_URL: http://cobalt:9000/
+      COOKIE_PATH: /cookies.json
+      CORS_WILDCARD: "0"
+      CORS_URL: https://tools.satyam.lol
+      # Every request reaches cobalt from the one tools container, so the
+      # per-address limits are shared by the whole family.
+      RATELIMIT_MAX: "100"
+      TUNNEL_RATELIMIT_MAX: "400"
+    volumes:
+      - ./cookies.json:/cookies.json
+    mem_limit: 1g
+    # no ports: only the tools app talks to cobalt
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.2
+    container_name: tools-tunnel
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    volumes:
+      - ./cloudflared.yml:/etc/cloudflared/config.yml:ro
+    depends_on: [tools]
+    profiles: [tunnel]

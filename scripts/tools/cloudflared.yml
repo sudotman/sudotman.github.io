@@ -1,0 +1,9 @@
+# What the tunnel serves. The tunnel itself (its ID and secret) comes from
+# TUNNEL_TOKEN in .env; this file only says where each hostname goes, so it
+# holds nothing secret.
+ingress:
+  - hostname: tools.satyam.lol
+    service: http://tools:3000
+  - hostname: films.satyam.lol
+    service: http://host.docker.internal:5055
+  - service: http_status:404

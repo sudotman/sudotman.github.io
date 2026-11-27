@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>sticker · tools</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/tools.css">
+</head>
+<body>
+<header class="top">
+  <p class="name"><a href="/">tools</a></p>
+  <nav aria-label="tools">
+    <a href="/dl">[download]</a>
+    <a href="/sticker" aria-current="page">[sticker]</a>
+    <a href="/song">[song]</a>
+  </nav>
+</header>
+<main>
+  <h1>sticker</h1>
+  <p class="lede">a gif from x, or any short clip, as a whatsapp sticker: square, looping, small enough to send.</p>
+  <form id="from-link">
+    <div class="field">
+      <input type="url" name="url" placeholder="link to the post on x" required autocomplete="off" inputmode="url" aria-label="link to the post">
+      <button type="button" class="quiet" id="paste">[paste]</button>
+    </div>
+    <button type="submit">get the gif</button>
+    <label class="button file-button">or choose a file<input type="file" id="from-file" accept="video/*,image/gif" class="hidden"></label>
+  </form>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+
+  <section id="editor" class="hidden" aria-label="make the sticker">
+    <div class="stage" id="stage">
+      <video id="preview" autoplay loop muted playsinline></video>
+    </div>
+
+    <div class="trim">
+      <span>from</span><input type="range" id="start" min="0" value="0"><output id="start-out"></output>
+      <span>to</span><input type="range" id="end" min="0" value="0"><output id="end-out"></output>
+      <span></span><span class="small" id="length-out"></span><span></span>
+    </div>
+
+    <fieldset class="options">
+      <legend>shape</legend>
+      <label><input type="radio" name="fit" value="fit" checked> whole picture (see-through edges)</label>
+      <label><input type="radio" name="fit" value="fill"> fill the square (crop)</label>
+    </fieldset>
+    <div class="trim hidden" id="focus-row">
+      <span id="focus-label">left / right</span><input type="range" id="focus" min="0" max="1" step="0.01" value="0.5"><span></span>
+    </div>
+
+    <fieldset class="options">
+      <legend>background</legend>
+      <label><input type="checkbox" id="key-on"> make one colour see-through</label>
+    </fieldset>
+    <div class="trim hidden" id="key-row">
+      <span>colour</span><span><span class="swatch" id="key-swatch"></span> <span class="small">tap it in the picture</span></span><span></span>
+      <span>how much</span><input type="range" id="key-amount" min="0.03" max="0.45" step="0.01" value="0.15"><span></span>
+    </div>
+
+    <button type="button" id="make">make sticker</button>
+  </section>
+
+  <section id="made" class="result made hidden" aria-label="your sticker">
+    <div class="stage"><img id="made-image" alt="the sticker"></div>
+    <p class="small" id="made-note"></p>
+    <div class="actions">
+      <a class="button" id="save" download="sticker.webp" href="#">save</a>
+      <button type="button" id="share" class="hidden">send…</button>
+    </div>
+    <details open>
+      <summary>getting it into whatsapp</summary>
+      <ol>
+        <li><b>quickest, on a computer:</b> open whatsapp web or the desktop app, attach the saved <code>sticker.webp</code> in a chat (yourself is fine), and send. it arrives as a sticker; on your phone, tap it and choose <b>add to favourites</b>.</li>
+        <li><b>iphone:</b> tap <b>send…</b>, pick whatsapp and a chat. if it lands as a photo instead of a sticker, use the computer route once.</li>
+        <li><b>android:</b> save it, then open it in a sticker app such as <i>sticker maker</i> to add it to a pack.</li>
+      </ol>
+    </details>
+  </section>
+</main>
+<footer>
+  <span>kept by <a href="https://satyam.lol/">satyam</a>, for family</span>
+  <a href="#" data-theme-toggle>[dark]</a>
+</footer>
+<script src="/static/common.js"></script>
+<script src="/static/sticker.js"></script>
+</body>
+</html>

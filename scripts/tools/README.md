@@ -1,0 +1,120 @@
+# tools.satyam.lol
+
+A few small tools for family, run on the media PC at home and reached through a
+Cloudflare Tunnel. The ones that use the PC's compute sit behind one family
+password. Like `scripts/door/`, it is a
+service, not part of the static site: `scripts/` is left out of the Pages
+artifact.
+
+| path | what it does | built on |
+|---|---|---|
+| `/` | the hub | |
+| `/dl` | save a video or its sound from YouTube, Instagram, X, Reddit… | [cobalt](https://github.com/imputnet/cobalt) |
+| `/sticker` | a GIF from X, or any short clip, as a WhatsApp sticker | cobalt + ffmpeg |
+| `/song` | a song link from one app, for every app | Spotify's page, iTunes search, YouTube |
+| films | Seerr, the media request page, on its own hostname | the existing Seerr container |
+
+## How it fits together
+
+```
+phone ──https──▶ Cloudflare ──tunnel──▶ cloudflared ─┬─▶ tools:3000 ──▶ cobalt:9000
+                                                                          └─▶ host.docker.internal:5055 (Seerr)
+```
+
+- **`app/`** is one Node server with no dependencies (`server.mjs`) plus static
+  pages in `app/public/`. It is the only thing that talks to cobalt. Cobalt's
+  file links are rewritten to the app's own `/tunnel`, so cobalt is never
+  exposed and its `API_URL` stays internal.
+- **The password** (`gate.mjs`): downloads and stickers (`/api/fetch`,
+  `/api/sticker/*`, `/tunnel`) need `TOOLS_PASSWORD`. The first time, the page
+  asks for it in a small dialog; the right answer sets an HttpOnly cookie,
+  signed with `SESSION_SECRET`, that lasts six months, so each phone types it
+  once. Guesses are limited (8 per address per 15 minutes, 60 an hour
+  overall). Changing the password signs everyone out. At home (not through the
+  tunnel) nothing is asked, and with no password set the heavy tools are
+  home-only. The hub, the pages and song lookups are open; song lookups are
+  limited to 20 a minute per address.
+- **Stickers** (`sticker.mjs`): WhatsApp takes an animated WebP, 512×512, under
+  500 KB, ten seconds at most. The encode walks a ladder (frame rate, then
+  quality) until one fits, skipping rungs when a try is far over.
+- **Songs** (`song.mjs`): song.link closed its free API in 2026, so matching is
+  done here. Spotify links for songs from elsewhere are Spotify searches,
+  because Spotify's search API needs an account.
+
+## On the PC
+
+Everything lives in `C:\ProgramData\Tools` (a copy of this folder, plus `.env`
+and `cookies.json`, which are never committed). **Always run Docker through
+`tools.ps1`**: over SSH or from a scheduled task, Docker Desktop's credential
+helpers fail with "A specified logon session does not exist", and the script
+hides them so anonymous pulls work.
+
+```powershell
+powershell -File C:\ProgramData\Tools\tools.ps1 up -d --build   # start or redeploy
+powershell -File C:\ProgramData\Tools\tools.ps1 ps
+powershell -File C:\ProgramData\Tools\tools.ps1 logs --tail 50 tools
+powershell -File C:\ProgramData\Tools\tools.ps1 update          # pull, rebuild, restart, prune
+```
+
+`.env` holds `TOOLS_PASSWORD` and `SESSION_SECRET`. To change the password, edit
+`TOOLS_PASSWORD` and run `tools.ps1 up -d`; everyone types the new one once.
+
+`tools.ps1` adds the `tunnel` profile (cloudflared) once `TUNNEL_TOKEN` is in
+`.env`. The scheduled task **Tools update** runs `update` every Sunday at 04:00
+as `satyam` (S4U, like Docker's boot task), which keeps cobalt current; that is
+how YouTube breakages get fixed. It logs to `update.log`.
+
+To deploy a change from the Mac:
+
+```bash
+scp -r scripts/tools/app scripts/tools/compose.yml scripts/tools/tools.ps1 media-pc:/C:/ProgramData/Tools/
+ssh media-pc 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\ProgramData\Tools\tools.ps1 up -d --build'
+```
+
+On the LAN it answers at <http://192.168.1.33:8282>.
+
+## Cloudflare, once
+
+satyam.lol's DNS is on Cloudflare. The tunnel, `tools`
+(`30380f57-a0d9-492a-9252-7310d86c5cc6`), is locally managed: its routes live
+in `cloudflared.yml` in this folder, not in the dashboard. It was made from the
+Mac with Homebrew's `cloudflared` (LuLu has to allow it out; the sign-in hangs
+with an i/o timeout until it does):
+
+```bash
+cloudflared tunnel login                 # open the link within ~10 minutes, pick satyam.lol
+cloudflared tunnel create tools
+cloudflared tunnel route dns tools tools.satyam.lol
+cloudflared tunnel route dns tools films.satyam.lol
+cloudflared tunnel token tools           # into the PC's .env as TUNNEL_TOKEN=
+rm ~/.cloudflared/cert.pem               # it can manage the whole zone; the tunnel needs only its token
+```
+
+`.env` also has `FILMS_URL=https://films.satyam.lol`, so the hub shows the
+films row. To add a hostname: sign in again, add it to `cloudflared.yml` above
+the 404 line, `route dns` it, copy the file over and run `tools.ps1 up -d`.
+
+Nothing at Cloudflare guards the films hostname: Seerr's own sign-in does.
+Give each person a Seerr account (Users → import from Jellyfin, or create
+local users), and keep Seerr's sign-in on.
+
+## Cookies
+
+`cookies.json` starts as `{}`. YouTube worked without cookies when this was set
+up. If it starts refusing (`youtube is refusing right now`), or Instagram needs a
+login, add cookies from a throwaway account in cobalt's
+[format](https://github.com/imputnet/cobalt/blob/main/docs/examples/cookies.example.json)
+and restart cobalt. Never use your main Google account's cookies.
+
+## Known gaps
+
+- **Getting a sticker into WhatsApp is untested on phones.** The page saves
+  the WebP and offers the share sheet. Sending the file from WhatsApp Web
+  should deliver it as a sticker, but check this on an iPhone and an Android
+  phone before telling everyone.
+- `/dl` with *no sound* on a silent GIF from X returns an empty file (a cobalt
+  quirk; *video* works). The sticker tool asks for *video* for this reason.
+- Jellyfin is not exposed. The plan is a router port-forward with a reverse
+  proxy, once there is router access.
+
+Tests: `node scripts/test-tools.mjs` (part of `npm test`).

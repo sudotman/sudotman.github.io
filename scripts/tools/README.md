@@ -12,21 +12,24 @@ artifact.
 | `/dl` | save a video or its sound from YouTube, Instagram, X, Reddit…, with cobalt's settings under *more settings* | [cobalt](https://github.com/imputnet/cobalt) |
 | `/sticker` | a GIF from X, or any short clip, trimmed and framed for a WhatsApp sticker | cobalt + ffmpeg |
 | `/song` | a song link from one app, for every app | Spotify's page, iTunes search, YouTube |
+| `/scam` | is this a scam? paste a message; it reads it and follows every link | a Cloudflare Worker (`scam/`) |
+| `/pdf` | join PDFs and photos, take pages out, turn, sign, save as photos; on the PC, shrink, OCR (english + hindi) and unlock | pdf-lib and pdf.js in the browser; Ghostscript, OCRmyPDF, qpdf |
 | films | Seerr, the media request page, on its own hostname | the existing Seerr container |
 
 ## How it fits together
 
 ```
-phone ──https──▶ Cloudflare ──tunnel──▶ cloudflared ─┬─▶ tools:3000 ──▶ cobalt:9000
-                                                                          └─▶ host.docker.internal:5055 (Seerr)
+phone ──https──▶ Cloudflare ─┬─ /api/scam ──▶ Worker tools-scam ──▶ the links it follows, rdap, openphish
+                             └─ tunnel ──▶ cloudflared ─┬─▶ tools:3000 ──▶ cobalt:9000
+                                                        └─▶ host.docker.internal:5055 (Seerr)
 ```
 
 - **`app/`** is one Node server with no dependencies (`server.mjs`) plus static
   pages in `app/public/`. It is the only thing that talks to cobalt. Cobalt's
   file links are rewritten to the app's own `/tunnel`, so cobalt is never
   exposed and its `API_URL` stays internal.
-- **The password** (`gate.mjs`): downloads and stickers (`/api/fetch`,
-  `/api/sticker/*`, `/tunnel`) need `TOOLS_PASSWORD`. The first time, the page
+- **The password** (`gate.mjs`): downloads, stickers and PDF jobs (`/api/fetch`,
+  `/api/sticker/*`, `/api/pdf/*`, `/tunnel`) need `TOOLS_PASSWORD`. The first time, the page
   asks for it in a small dialog; the right answer sets an HttpOnly cookie,
   signed with `SESSION_SECRET`, that lasts six months, so each phone types it
   once. Guesses are limited (8 per address per 15 minutes, 60 an hour
@@ -50,6 +53,32 @@ phone ──https──▶ Cloudflare ──tunnel──▶ cloudflared ─┬�
   whatever the app says, so pages link their CSS and JS with `?v=` and a
   fingerprint of `public/`. A redeploy changes it, and every phone picks up
   the new files on its next page load.
+- **Is this a scam?** (`scam/`): a Worker routed at
+  `tools.satyam.lol/api/scam`, laid over the tunnel, so the page asks its own
+  origin and nothing else on the hostname changes. It runs at Cloudflare rather
+  than on the PC so that scam sites see Cloudflare's address, not the house's,
+  and so that following a link can never reach a machine at home. `core.mjs` is
+  all of it: what the words ask for (english, hindi, hinglish), each link
+  followed hop by hop (redirects, meta refreshes, `location =`), whose name the
+  address borrows (`BRANDS`, with `1`/`l`/`i` and the like folded together),
+  `.gov.in`/`.bank.in` and the other endings only their owners can register,
+  free hosts, risky endings, the domain's age from RDAP, what the landing page
+  asks for, and the OpenPhish list. Each finding has a weight; 4 or more in all
+  is a scam. Nothing is kept. Ten checks a minute per address. At home the
+  request reaches the PC instead, which passes it to the public URL
+  (`SCAM_URL`). Optionally `wrangler secret put SAFE_BROWSING_KEY` adds Google
+  Safe Browsing. To deploy a change: `cd scam && npx wrangler deploy`.
+- **PDFs** (`pdf.mjs`, `public/pdfkit.js`): adding, ordering, turning,
+  picking, signing and saving happen in the visitor's browser, with pdf-lib and
+  pdf.js. They are fetched by exact version by `vendor.sh` when the image is
+  built (`public/vendor/` is not committed); run `sh vendor.sh public/vendor`
+  in `app/` to try the page on a laptop. Shrinking (Ghostscript), OCR
+  (OCRmyPDF; english, hindi, and turning pages the right way up) and unlocking
+  (qpdf) run here as jobs: the page uploads the file, gets an id, and asks
+  after it every two seconds, because Cloudflare drops a request after 100
+  seconds. One job at a time; files are deleted half an hour after they're
+  done; a PDF's own password travels in a header and is never stored. 95 MB at
+  most (Cloudflare's limit is 100).
 - **Songs** (`song.mjs`): song.link closed its free API in 2026, so matching is
   done here. Spotify links for songs from elsewhere are Spotify searches,
   because Spotify's search API needs an account.
@@ -126,6 +155,8 @@ and restart cobalt. Never use your main Google account's cookies.
   on an iPhone and an Android phone before telling everyone.
 - `/dl` with *no sound* on a silent GIF from X returns an empty file (a cobalt
   quirk; *video* works). The sticker tool asks for *video* for this reason.
+- The PDF jobs, the share sheet on the PDF page and the scam page have been
+  tried on a laptop, not yet on a phone.
 - Jellyfin is not exposed. The plan is a router port-forward with a reverse
   proxy, once there is router access.
 

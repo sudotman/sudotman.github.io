@@ -28,3 +28,6 @@ scripts/door/*.sqlite*
 scripts/tools/cookies.json
 scripts/tools/.docker/
 scripts/tools/update.log*
+
+# tools.satyam.lol: the PDF libraries, fetched by vendor.sh at build time
+scripts/tools/app/public/vendor/

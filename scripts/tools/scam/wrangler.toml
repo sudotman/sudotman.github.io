@@ -1,0 +1,25 @@
+# Is this a scam? on Cloudflare. Run wrangler from this folder; ../README.md has the steps.
+name = "tools-scam"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+workers_dev = false
+
+# Laid over the tunnel: only this path on tools.satyam.lol reaches the worker;
+# everything else still goes to the PC.
+routes = [
+  { pattern = "tools.satyam.lol/api/scam", zone_name = "satyam.lol" },
+]
+
+# Ten checks a minute per address.
+[[ratelimits]]
+name = "RATE"
+namespace_id = "4101"
+simple = { limit = 10, period = 60 }
+
+[vars]
+# Other pages allowed to ask from a browser, comma-separated. tools.satyam.lol
+# itself needs no entry: it is the same origin.
+ORIGINS = ""
+
+# Optional secret, set with `wrangler secret put SAFE_BROWSING_KEY`: a Google
+# Safe Browsing API key, checked alongside the OpenPhish list.

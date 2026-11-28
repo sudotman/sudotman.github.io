@@ -10,6 +10,8 @@ import { createGate, createLimiter, isPrivateAddress, COOKIE } from './tools/app
 import { explainError, localTunnel, shapeResult, isWebUrl, fetchOptions } from './tools/app/cobalt.mjs';
 import { normaliseOptions, filterChain, encodeArgs, plainChain, clipArgs, gifArgs, nextRung, LADDER, MAX_SECONDS } from './tools/app/sticker.mjs';
 import { recognise, splitVideoTitle, plain } from './tools/app/song.mjs';
+import { outputName, jobOptions, shrinkArgs, ocrArgs, explain } from './tools/app/pdf.mjs';
+import { check, extract, registrable, borrowedNames, readAddress, scriptedRedirect, createFeed, createScamCheck } from './tools/scam/core.mjs';
 
 let passed = 0;
 async function test(name, body) {
@@ -243,6 +245,163 @@ await test('video titles are split into artist and song', () => {
   );
   assert.deepEqual(splitVideoTitle('Kesariya', 'Arijit Singh - Topic'), { artist: 'Arijit Singh', title: 'Kesariya' });
   assert.equal(plain('Yellow (Remastered 2020)'), plain('yellow'));
+});
+
+// ---------------------------------------------------------------- pdf jobs
+
+await test('pdf jobs take only what the tools accept', () => {
+  assert.equal(jobOptions('rm -rf', {}), null);
+  assert.deepEqual(jobOptions('shrink', { level: 'small' }), { level: 'small' });
+  assert.deepEqual(jobOptions('shrink', { level: '/printer -dEvil' }), { level: 'medium' });
+  assert.deepEqual(jobOptions('ocr', { lang: 'hin+eng+hin' }), { lang: 'hin+eng' });
+  assert.deepEqual(jobOptions('ocr', { lang: 'eng+../../x' }), { lang: 'eng' });
+  assert.deepEqual(jobOptions('ocr', {}), { lang: 'eng+hin' });
+  assert.deepEqual(jobOptions('unlock', { password: 'x' }), {}, 'the password travels in a header, never as an option');
+});
+
+await test('a pdf job hands back a tidy name', () => {
+  assert.equal(outputName('Scan 2026-11-01.PDF', 'shrink'), 'Scan 2026-11-01 (smaller).pdf');
+  assert.equal(outputName('../../etc/passwd', 'ocr'), '.. .. etc passwd (searchable).pdf');
+  assert.equal(outputName('बिजली बिल.pdf', 'unlock'), 'बिजली बिल (unlocked).pdf');
+  assert.equal(outputName('', 'shrink'), 'document (smaller).pdf');
+  assert.ok(!outputName('a"b\r\nc.pdf', 'shrink').match(/["\r\n]/));
+});
+
+await test('ghostscript and ocrmypdf get files, never options, from the visitor', () => {
+  const gs = shrinkArgs('/tmp/in.pdf', '/tmp/out.pdf', 'small');
+  assert.ok(gs.includes('-dSAFER'));
+  assert.ok(gs.includes('-dColorImageResolution=96'));
+  assert.equal(gs.at(-1), '/tmp/in.pdf');
+  assert.ok(shrinkArgs('i', 'o', 'nonsense').includes('-dPDFSETTINGS=/ebook'));
+  const ocr = ocrArgs('/tmp/in.pdf', '/tmp/out.pdf', 'eng+hin');
+  assert.deepEqual(ocr.slice(0, 2), ['-l', 'eng+hin']);
+  assert.ok(ocr.includes('--skip-text'), 'pages that already have text are left alone');
+  assert.deepEqual(ocr.slice(-2), ['/tmp/in.pdf', '/tmp/out.pdf']);
+});
+
+await test('pdf failures are said plainly', () => {
+  assert.match(explain('unlock', 2, 'invalid password'), /password didn't open/);
+  assert.match(explain('ocr', 8, ''), /locked/);
+  assert.match(explain('shrink', -2, ''), /too long/);
+});
+
+// ---------------------------------------------------------------- is this a scam?
+
+const verdict = async (text) => (await check(text)).verdict;
+
+await test('links, numbers and UPI IDs are found in a message', () => {
+  const found = extract('KYC pending. visit sbi-kyc.top/login, or https://bit.ly/x). Call +91 98765 43210 or pay refund@ybl. Rs.500 e.g. mail me@gmail.com');
+  assert.deepEqual(found.links.map((l) => l.url), ['https://bit.ly/x', 'http://sbi-kyc.top/login']);
+  assert.deepEqual(found.phones, ['+919876543210']);
+  assert.deepEqual(found.upis, ['refund@ybl']);
+});
+
+await test('the registered part of an address is what counts', () => {
+  assert.equal(registrable('kyc.sbi-update.xyz'), 'sbi-update.xyz');
+  assert.equal(registrable('www.onlinesbi.sbi'), 'onlinesbi.sbi');
+  assert.equal(registrable('retail.sbi.co.in'), 'sbi.co.in');
+  assert.equal(registrable('sbi-login.web.app'), 'sbi-login.web.app', 'a free host is an ending, like co.in');
+});
+
+await test("a bank's name on someone else's address is caught; the bank's own is not", () => {
+  assert.deepEqual(borrowedNames('sbi-kyc-update.xyz').map((b) => b.name), ['SBI']);
+  assert.deepEqual(borrowedNames('onlinesb1.co').map((b) => b.name), ['SBI'], 'a 1 for an i');
+  assert.deepEqual(borrowedNames('hdfcbank-netbanking.in').map((b) => b.name), ['HDFC Bank']);
+  assert.deepEqual(borrowedNames('indiapost.gov.in.track-pkg.top').map((b) => b.name), ['India Post']);
+  assert.deepEqual(borrowedNames('www.onlinesbi.sbi'), []);
+  assert.deepEqual(borrowedNames('hdfc.bank.in'), []);
+  for (const innocent of ['public.com', 'praxis.com', 'basbi.org', 'arcticle.com', 'satyam.lol']) {
+    assert.deepEqual(borrowedNames(innocent), [], innocent);
+  }
+});
+
+await test('an address gives itself away', () => {
+  const weights = (href) => readAddress(href).signs.map((s) => s.weight);
+  assert.ok(weights('https://www.sbi.co.in@evil.example/login').length, 'the @ trick');
+  assert.ok(weights('http://103.21.4.9/kyc').includes(3), 'a bare number');
+  assert.ok(weights('https://xn--hdfcbnk-9ua.com/').includes(3), 'another alphabet');
+  assert.ok(weights('https://pmkisan-gov.online/').includes(4), 'pretends to be the government');
+  assert.ok(weights('https://example.com/app.apk').includes(5), 'an app from outside the play store');
+  assert.ok(weights('https://incometax.gov.in/').every((w) => w < 0), "the government's own");
+});
+
+await test('the bank\'s own OTP message is not a scam; asking for the OTP is', async () => {
+  assert.equal(await verdict('123456 is your OTP for txn of Rs 500. Do not share it with anyone. -HDFC Bank'), 'clear');
+  assert.equal(await verdict('मैं बैंक से बोल रहा हूँ, आपका ओटीपी बताएं'), 'scam');
+  assert.equal(await verdict('sir please share the OTP you just got to stop the debit'), 'scam');
+});
+
+await test('the scams india gets most are called scams', async () => {
+  for (const text of [
+    'Dear Consumer your electricity power will be disconnected tonight at 9.30pm. Please contact our officer 9876543210',
+    'This is CBI. A parcel with drugs in your name was seized. You are under digital arrest, stay on video call.',
+    'Part time job! earn Rs 3000 daily by liking youtube videos. contact on telegram',
+    'Congratulations! You won Rs 25 lakh in KBC lucky draw. Pay processing fee to claim.',
+    'Your SBI YONO account will be blocked today. Update PAN: https://sbi-yono-kyc.xyz',
+    'Install AnyDesk so I can process your refund',
+  ]) {
+    assert.equal(await verdict(text), 'scam', text);
+  }
+  assert.equal(await verdict('see you at 7, bring the cake'), 'clear');
+  assert.equal(await verdict('your Amazon order has shipped: https://www.amazon.in/gp/your-orders'), 'clear');
+});
+
+const fakeNet = (pages) => async (url, init = {}) => {
+  const page = pages[url] || pages[url.replace(/\/$/, '')];
+  if (!page) throw new TypeError('fetch failed');
+  if (page.to) return new Response(null, { status: 301, headers: { location: page.to } });
+  return new Response(page.body || '', { status: 200, headers: { 'content-type': page.type || 'text/html' } });
+};
+
+await test('a short link is followed to where it lands, and that place is judged', async () => {
+  const fetch = fakeNet({
+    'https://bit.ly/abc': { to: 'https://sbi-rewards.top/claim' },
+    'https://sbi-rewards.top/claim': { body: '<title>SBI Rewards</title><form><input name="otp"><input type=password></form>' },
+    'https://rdap.org/domain/sbi-rewards.top': { body: JSON.stringify({ events: [{ eventAction: 'registration', eventDate: '2026-11-25T00:00:00Z' }] }), type: 'application/json' },
+  });
+  const report = await check('claim your points https://bit.ly/abc', { fetch, now: () => Date.parse('2026-11-28T00:00:00Z') });
+  const link = report.links[0];
+  assert.deepEqual(link.chain, ['https://bit.ly/abc', 'https://sbi-rewards.top/claim']);
+  assert.equal(link.age.days, 3);
+  const texts = link.signs.map((s) => s.text).join(' ');
+  assert.match(texts, /SBI's name/);
+  assert.match(texts, /made 3 days ago/);
+  assert.match(texts, /asks for a password, an OTP/);
+  assert.equal(report.verdict, 'scam');
+});
+
+await test('a page that sends you on by itself is followed too', () => {
+  assert.equal(scriptedRedirect('<meta http-equiv="refresh" content="0; url=https://x.top/a">', 'https://a.com/'), 'https://x.top/a');
+  assert.equal(scriptedRedirect('<script>window.location.href = "/next"</script>', 'https://a.com/b'), 'https://a.com/next');
+  assert.equal(scriptedRedirect('<script>location.replace("javascript:alert(1)")</script>', 'https://a.com/'), '');
+  assert.equal(scriptedRedirect('<p>hello</p>', 'https://a.com/'), '');
+});
+
+await test('a link on the phishing list is a scam whatever else it looks like', async () => {
+  const fetch = fakeNet({
+    'https://feed.test/list': { body: 'https://plain-looking.example/page\nhttps://bit.ly/zzz\n', type: 'text/plain' },
+    'https://plain-looking.example/other': { body: '<title>hello</title>' },
+  });
+  const feed = createFeed({ fetch, url: 'https://feed.test/list' });
+  const report = await check('look https://plain-looking.example/other', { fetch, feed });
+  assert.match(report.links[0].signs[0].text, /openphish/);
+  assert.equal(report.verdict, 'scam');
+  const list = await feed();
+  assert.equal(list.hosts.has('bit.ly'), false, 'a shortener is listed by link, never as a whole host');
+});
+
+await test('the scam check answers only what it should', async () => {
+  const scam = createScamCheck({ limit: async (ip) => ip !== 'greedy' });
+  const ask = (init, ip = 'x') => scam.handle(new Request('https://tools.satyam.lol/api/scam', { method: 'POST', headers: { 'content-type': 'application/json', ...(init.headers || {}) }, body: init.body }), { ip });
+  assert.equal((await ask({ body: JSON.stringify({ text: 'hello' }) })).status, 200);
+  assert.equal((await ask({ body: JSON.stringify({ text: '' }) })).status, 400);
+  assert.equal((await ask({ body: 'not json' })).status, 400);
+  assert.equal((await ask({ body: JSON.stringify({ text: 'hi' }) }, 'greedy')).status, 429);
+  assert.equal((await ask({ body: JSON.stringify({ text: 'hi' }), headers: { origin: 'https://evil.example' } })).status, 403);
+  assert.equal((await ask({ body: JSON.stringify({ text: 'hi' }), headers: { origin: 'https://tools.satyam.lol' } })).status, 200);
+  assert.equal((await ask({ body: JSON.stringify({ text: 'x'.repeat(30000) }) })).status, 413);
+  const get = await scam.handle(new Request('https://tools.satyam.lol/api/scam'), { ip: 'x' });
+  assert.equal(get.status, 405);
 });
 
 console.log(`tools: ${passed} checks passed.`);

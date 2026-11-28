@@ -6,6 +6,8 @@
  *   /dl       save a video or its sound (cobalt)
  *   /sticker  a clip as a WhatsApp sticker (cobalt + ffmpeg)
  *   /song     a song link for every app
+ *   /scam     is this a scam? (answered by a Cloudflare Worker; see ../scam/)
+ *   /pdf      a PDF kit: most of it in the browser, shrink/OCR/unlock here
  *
  * Plain node:http, no dependencies. Downloads and stickers use the PC's
  * compute, so they need the shared password; see gate.mjs.
@@ -25,10 +27,15 @@ import { clientAddress, createGate, createLimiter } from './gate.mjs';
 import { createCobalt, isWebUrl, fetchOptions } from './cobalt.mjs';
 import { createSongLookup, isSongUrl } from './song.mjs';
 import { makeOutput, probe, toPreviewable, MAX_BYTES, OUTPUT_TYPES, OUTPUT_NAMES } from './sticker.mjs';
+import { createPdfJobs, jobOptions, looksLikePdf, MAX_BYTES as PDF_MAX_BYTES } from './pdf.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(HERE, 'public');
 const WORK = path.join(tmpdir(), 'tools-stickers');
+const PDF_WORK = path.join(tmpdir(), 'tools-pdf');
+// Is this a scam? runs on Cloudflare (scripts/tools/scam/), laid over /api/scam on the
+// public hostname. At home the request reaches this server instead, which passes it on.
+const SCAM_URL = isWebUrl(process.env.SCAM_URL || '') ? process.env.SCAM_URL : 'https://tools.satyam.lol/api/scam';
 
 const PORT = Number(process.env.PORT || 3000);
 const cobalt = createCobalt({ base: process.env.COBALT || 'http://cobalt:9000' });
@@ -41,17 +48,21 @@ const SOURCE_LIMIT = 60 * 1024 * 1024;   // a source clip, fetched or uploaded
 const SOURCE_TTL = 30 * 60 * 1000;
 const ID = /^[0-9a-f-]{36}$/;
 
-const PAGES = { '/': 'index.html', '/dl': 'dl.html', '/sticker': 'sticker.html', '/song': 'song.html' };
+const PAGES = { '/': 'index.html', '/dl': 'dl.html', '/sticker': 'sticker.html', '/song': 'song.html', '/scam': 'scam.html', '/pdf': 'pdf.html' };
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.ttf': 'font/ttf',
+  '.pfb': 'application/octet-stream',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
 };
 
 const SECURITY = {
-  'content-security-policy': "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'content-security-policy': "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   'referrer-policy': 'no-referrer',
   'x-content-type-options': 'nosniff',
   'x-robots-tag': 'noindex, nofollow',
@@ -116,6 +127,8 @@ function limiter(max) {
   };
 }
 const encode = limiter(2);
+const pdfJobs = createPdfJobs({ dir: PDF_WORK, queue: limiter(1) });
+setInterval(() => pdfJobs.sweep(), 5 * 60 * 1000).unref();
 
 // ---------------------------------------------------------------- sources
 
@@ -123,6 +136,7 @@ const sourcePath = (id) => path.join(WORK, `${id}.src`);
 
 async function keepSource(stream, { reencode = false } = {}) {
   await mkdir(WORK, { recursive: true });
+await mkdir(PDF_WORK, { recursive: true });
   const id = randomUUID();
   const file = sourcePath(id);
   const raw = reencode ? `${file}.upload` : file;
@@ -166,7 +180,7 @@ setInterval(sweepSources, 5 * 60 * 1000).unref();
 
 /** Routes that run cobalt or ffmpeg, and so need the password. */
 function isHeavy(pathname) {
-  return pathname === '/tunnel' || pathname === '/api/fetch' || pathname.startsWith('/api/sticker/');
+  return pathname === '/tunnel' || pathname === '/api/fetch' || pathname.startsWith('/api/sticker/') || pathname.startsWith('/api/pdf/');
 }
 
 async function api(request, response, url) {
@@ -246,6 +260,68 @@ async function api(request, response, url) {
     });
   }
 
+  if (route === 'POST /api/scam') {
+    // Only reached at home: through the tunnel, Cloudflare answers this path itself.
+    if (request.headers['x-tools-hop']) return fail(response, 503, "the scam check isn't answering right now. try again in a bit.");
+    const body = await readBody(request, 32 * 1024);
+    const upstream = await fetch(SCAM_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-tools-hop': '1' },
+      body,
+      signal: AbortSignal.timeout(60_000),
+    }).catch(() => null);
+    if (!upstream) return fail(response, 502, "couldn't reach the scam check. try again in a bit.");
+    return send(response, upstream.status, Buffer.from(await upstream.arrayBuffer()), { 'content-type': 'application/json; charset=utf-8' });
+  }
+
+  if (route === 'POST /api/pdf/jobs') {
+    const op = url.searchParams.get('op');
+    const options = jobOptions(op, Object.fromEntries(url.searchParams));
+    if (!options) return fail(response, 400, 'pick what to do with it.');
+    if (Number(request.headers['content-length'] || 0) > PDF_MAX_BYTES) return fail(response, 413, 'that pdf is too big (95 MB at most).');
+    await mkdir(PDF_WORK, { recursive: true });
+    const input = pdfJobs.inputPath();
+    let before = 0;
+    try {
+      await pipeline(request, async function* (chunks) {
+        for await (const chunk of chunks) {
+          before += chunk.length;
+          if (before > PDF_MAX_BYTES) throw Object.assign(new Error('that pdf is too big (95 MB at most).'), { status: 413 });
+          yield chunk;
+        }
+      }, createWriteStream(input));
+      if (!before || !(await looksLikePdf(input))) throw Object.assign(new Error("that isn't a pdf."), { status: 415 });
+    } catch (error) {
+      await rm(input, { force: true });
+      if (error.status) throw error;
+      throw Object.assign(new Error("the file didn't arrive whole. try again."), { status: 502 });
+    }
+    let password = '';
+    if (op === 'unlock') {
+      try { password = decodeURIComponent(String(request.headers['x-pdf-password'] || '')); } catch { password = ''; }
+    }
+    const job = pdfJobs.start({ op, options, input, name: url.searchParams.get('name'), before, password });
+    return send(response, 202, pdfJobs.view(job));
+  }
+
+  const jobPath = /^\/api\/pdf\/jobs\/([0-9a-f-]{36})(\/file)?$/.exec(url.pathname);
+  if (request.method === 'GET' && jobPath) {
+    const job = pdfJobs.get(jobPath[1]);
+    if (!job) return fail(response, 404, 'that one has expired. start it again.');
+    if (!jobPath[2]) return send(response, 200, pdfJobs.view(job));
+    if (job.state !== 'done') return fail(response, 409, 'not ready yet.');
+    const info = await stat(job.file).catch(() => null);
+    if (!info) return fail(response, 404, 'that one has expired. start it again.');
+    response.writeHead(200, {
+      ...SECURITY,
+      'content-type': 'application/pdf',
+      'content-length': info.size,
+      'content-disposition': `attachment; filename="document.pdf"; filename*=UTF-8''${encodeURIComponent(job.name)}`,
+      'cache-control': 'no-store',
+    });
+    return createReadStream(job.file).pipe(response);
+  }
+
   if (route === 'POST /api/song') {
     if (!songLookups(clientAddress(request))) return fail(response, 429, 'too many lookups. wait a minute.');
     const body = await readJson(request);
@@ -306,9 +382,11 @@ let assetVersion = '';
 async function version() {
   if (assetVersion) return assetVersion;
   const hash = createHash('sha256');
-  for (const name of (await readdir(PUBLIC)).sort()) {
-    hash.update(name);
-    hash.update(await readFile(path.join(PUBLIC, name)));
+  // vendor/ is left out: its folders carry their own version numbers.
+  for (const entry of (await readdir(PUBLIC, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isFile()) continue;
+    hash.update(entry.name);
+    hash.update(await readFile(path.join(PUBLIC, entry.name)));
   }
   assetVersion = hash.digest('hex').slice(0, 10);
   return assetVersion;
@@ -323,9 +401,11 @@ async function staticFile(response, name, versioned = false) {
     const v = await version();
     data = data.toString('utf8').replace(/(["'])\/static\/([\w.-]+)\1/g, `$1/static/$2?v=${v}$1`);
   }
+  // Vendored libraries live under a folder named for their version, so they never change in place.
+  const fixed = versioned || name.startsWith('vendor/');
   send(response, 200, data, {
     'content-type': TYPES[path.extname(file)] || 'application/octet-stream',
-    'cache-control': versioned ? 'public, max-age=31536000, immutable' : 'no-cache',
+    'cache-control': fixed ? 'public, max-age=31536000, immutable' : 'no-cache',
   });
 }
 
@@ -356,6 +436,7 @@ const server = http.createServer(async (request, response) => {
 });
 
 await mkdir(WORK, { recursive: true });
+await mkdir(PDF_WORK, { recursive: true });
 server.requestTimeout = 5 * 60 * 1000;
 server.listen(PORT, () => {
   console.log(`tools on :${PORT} (${gate.hasPassword ? 'password set' : 'no password: heavy tools are home-only'})`);

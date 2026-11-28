@@ -17,8 +17,9 @@ services:
       # The LAN address, for use at home and for testing before the tunnel.
       - "8282:3000"
     tmpfs:
-      - /tmp:size=1g
-    mem_limit: 1g
+      # sticker sources and PDF jobs; OCR spreads a document's pages out here
+      - /tmp:size=2g
+    mem_limit: 3g
 
   cobalt:
     image: ghcr.io/imputnet/cobalt:11

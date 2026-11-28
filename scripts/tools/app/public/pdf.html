@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>pdf · tools</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/tools.css">
+</head>
+<body>
+<header class="top">
+  <p class="name"><a href="/">tools</a></p>
+  <nav aria-label="tools">
+    <a href="/dl">[download]</a>
+    <a href="/sticker">[sticker]</a>
+    <a href="/song">[song]</a>
+    <a href="/scam">[scam?]</a>
+    <a href="/pdf" aria-current="page">[pdf]</a>
+  </nav>
+</header>
+<main>
+  <h1>pdf</h1>
+  <p class="lede">put pdfs and photos together into one, take pages out, put them in order, turn them the right way up, and sign. this part happens on your phone: the files never leave it.</p>
+
+  <div class="actions-row">
+    <label class="button file-button">add pdfs or photos<input type="file" id="add" multiple accept="application/pdf,.pdf,image/*" class="hidden"></label>
+    <button type="button" class="quiet hidden" id="start-over">[start over]</button>
+  </div>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+
+  <section id="desk" class="hidden" aria-label="pages">
+    <p class="small" id="count"></p>
+    <ol class="pages" id="pages"></ol>
+    <div class="picked-bar hidden" id="picked-bar">
+      <span id="picked-count"></span>
+      <button type="button" class="quiet" id="remove-picked">[take them out]</button>
+      <button type="button" class="quiet" id="unpick">[unpick all]</button>
+    </div>
+    <div class="field name-field">
+      <input type="text" id="filename" value="document" autocomplete="off" spellcheck="false" aria-label="file name">
+      <span>.pdf</span>
+    </div>
+    <div class="actions-row">
+      <button type="button" id="save">save as one pdf</button>
+      <button type="button" class="quiet" id="sign">[sign]</button>
+      <button type="button" class="quiet" id="photos">[save as photos]</button>
+    </div>
+    <div class="made-files hidden" id="made" aria-live="polite"></div>
+  </section>
+
+  <section class="at-home" aria-labelledby="at-home-title">
+    <h2 id="at-home-title">on the computer at home</h2>
+    <p class="small">these need more than a phone can do, so the file goes to the computer at home, and is deleted from it within the hour. they need the family password.</p>
+    <form id="job">
+      <fieldset class="options stacked">
+        <legend>what to do</legend>
+        <label><input type="radio" name="op" value="shrink" checked> make it smaller <span class="small">to send on whatsapp or by email</span></label>
+        <label><input type="radio" name="op" value="ocr"> make a scan searchable <span class="small">so you can find and copy its words (english and hindi)</span></label>
+        <label><input type="radio" name="op" value="unlock"> take the password off <span class="small">you need to know it; or remove "no printing / no copying"</span></label>
+      </fieldset>
+      <fieldset class="options" id="level-options">
+        <legend>how small</legend>
+        <label><input type="radio" name="level" value="small"> smallest</label>
+        <label><input type="radio" name="level" value="medium" checked> good for reading on a phone</label>
+        <label><input type="radio" name="level" value="print"> still fine to print</label>
+      </fieldset>
+      <div class="field hidden" id="password-field">
+        <input type="password" name="password" autocomplete="off" placeholder="the pdf's password (if it asks for one)" aria-label="the pdf's password">
+      </div>
+      <div class="actions-row">
+        <label class="button file-button">choose a pdf<input type="file" id="job-file" accept="application/pdf,.pdf" class="hidden"></label>
+        <button type="button" class="quiet hidden" id="job-from-desk">[use the pages above]</button>
+      </div>
+    </form>
+    <p class="status" id="job-status" role="status" aria-live="polite"></p>
+    <div class="made-files hidden" id="job-made" aria-live="polite"></div>
+  </section>
+
+  <details>
+    <summary>what happens to your files</summary>
+    <p>adding, ordering, turning, signing and saving happen inside this page, on your phone. nothing is sent anywhere.</p>
+    <p>making smaller, searchable or unlocked sends the file to the computer at home, through cloudflare. it is deleted half an hour after it's done, and the password you type for a pdf is used once and not kept.</p>
+    <p>a signature you draw stays on this phone only if you tick "keep it on this phone".</p>
+  </details>
+</main>
+
+<dialog class="sheet" id="signer" aria-labelledby="signer-title">
+  <h2 id="signer-title">sign</h2>
+  <p class="small">draw your signature with a finger, or the mouse.</p>
+  <canvas id="pad" class="pad" width="900" height="340" aria-label="signature pad"></canvas>
+  <label class="small keep"><input type="checkbox" id="keep-signature"> keep it on this phone for next time</label>
+  <div class="actions-row">
+    <button type="button" id="pad-done">use this</button>
+    <button type="button" class="quiet" id="pad-clear">[clear]</button>
+    <button type="button" class="quiet" id="pad-cancel">[cancel]</button>
+  </div>
+</dialog>
+
+<dialog class="sheet wide" id="placer" aria-labelledby="placer-title">
+  <h2 id="placer-title">where it goes</h2>
+  <p class="small">drag the signature into place. <span id="placer-page"></span></p>
+  <div class="placer-stage" id="placer-stage">
+    <canvas id="placer-canvas"></canvas>
+    <img id="placer-sig" alt="your signature" draggable="false">
+  </div>
+  <label class="size-row small">size <input type="range" id="placer-size" min="8" max="70" value="30"></label>
+  <div class="actions-row">
+    <button type="button" id="placer-done">put it here</button>
+    <button type="button" class="quiet" id="placer-prev">[← page]</button>
+    <button type="button" class="quiet" id="placer-next">[page →]</button>
+    <button type="button" class="quiet" id="placer-redraw">[draw again]</button>
+    <button type="button" class="quiet" id="placer-remove">[take it off this page]</button>
+    <button type="button" class="quiet" id="placer-cancel">[cancel]</button>
+  </div>
+</dialog>
+
+<footer>
+  <span>kept by <a href="https://satyam.lol/">satyam</a>, for family</span>
+  <a href="#" data-theme-toggle>[dark]</a>
+</footer>
+<script src="/static/vendor/pdf-lib-1.17.1/pdf-lib.min.js"></script>
+<script src="/static/common.js"></script>
+<script src="/static/pdfkit.js"></script>
+</body>
+</html>

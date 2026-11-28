@@ -34,7 +34,7 @@
       const cancel = el('button', { type: 'button', class: 'quiet', text: '[not now]' });
       form.append(
         el('h2', { id: 'unlock-title', text: 'family password' }),
-        el('p', { class: 'small', text: 'downloads and stickers run on the computer at home, so they need the password. this phone will remember it.' }),
+        el('p', { class: 'small', text: 'downloads, stickers and pdf jobs run on the computer at home, so they need the password. this phone will remember it.' }),
         el('div', { class: 'field' }, [input]),
         message,
         el('div', { class: 'actions' }, [unlock, cancel]),

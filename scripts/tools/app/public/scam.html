@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>is this a scam? · tools</title>
+<script src="/static/theme.js"></script>
+<link rel="stylesheet" href="/static/tools.css">
+</head>
+<body>
+<header class="top">
+  <p class="name"><a href="/">tools</a></p>
+  <nav aria-label="tools">
+    <a href="/dl">[download]</a>
+    <a href="/sticker">[sticker]</a>
+    <a href="/song">[song]</a>
+    <a href="/scam" aria-current="page">[scam?]</a>
+    <a href="/pdf">[pdf]</a>
+  </nav>
+</header>
+<main>
+  <h1>is this a scam?</h1>
+  <p class="lede">paste the whole message: an sms, a whatsapp forward, an email, or just the link. it reads what the message asks for and opens every link to see where it really goes, so you don't have to.</p>
+  <form id="check">
+    <div class="field">
+      <textarea name="text" rows="6" maxlength="5000" required autocomplete="off" spellcheck="false" aria-label="the message" placeholder="Dear customer, your account will be blocked today…"></textarea>
+    </div>
+    <div class="actions-row">
+      <button type="submit">check it</button>
+      <button type="button" class="quiet" id="paste">[paste]</button>
+      <button type="button" class="quiet hidden" id="clear">[clear]</button>
+    </div>
+  </form>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+  <section class="result hidden" id="result" aria-live="polite" aria-label="what it found"></section>
+  <details>
+    <summary>how it checks, and what it can't</summary>
+    <p>it looks for what scam messages ask for (an OTP or PIN, a KYC update, a parcel fee, a prize, a job that pays for likes, a call from "the police"), in english, hindi and hinglish. for each link it follows every redirect from a computer at cloudflare, never from your phone, and looks at where it lands: whose name the address borrows, how old the website is, whether the page asks for a PIN or card, and whether it is on a public list of phishing pages.</p>
+    <p>it can't see a scam that arrives as a phone call, and a new scam can pass every check. "nothing obvious" is not a promise. if it asks for money, an OTP or a PIN, it's a scam whatever this says.</p>
+    <p>nothing you paste is kept.</p>
+  </details>
+</main>
+<footer>
+  <span>kept by <a href="https://satyam.lol/">satyam</a>, for family</span>
+  <a href="#" data-theme-toggle>[dark]</a>
+</footer>
+<script src="/static/common.js"></script>
+<script src="/static/scam.js"></script>
+</body>
+</html>
